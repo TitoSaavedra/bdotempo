@@ -222,8 +222,7 @@ v0.1.1 are published with the installer, the portable zip and `SHA256SUMS.txt`; 
   a reboot it may be gone. Reinstall it for good from https://jrsoftware.org/isdl.php and point `INNO_SETUP_COMPILER` to it.
 
 ### Open questions for the user
-- Duplicated characters ("no me detecta bien los pjs duplicados"): ask for a repro (which class, what is expected). Roster loading
-  itself did not change (35 characters, 33 manual classes, 2 inferred).
+- Duplicated characters: SOLVED by the user. One of their characters had its class changed by hand in Settings (class override), so the app was right. Not a bug.
 - Which skills cannot be put in quick slots (needed to look for a pattern in the client data).
 - The app log folder holds OCR debug images (class-compare.png, row-icon-crop.png, rows-icons.png, scrollbar-crop.png): delete them and
   stop saving them there?
