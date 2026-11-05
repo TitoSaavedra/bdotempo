@@ -30,7 +30,8 @@ public sealed record StartupOptions(
     bool DemoCharacterPicker = false,
     bool DemoUpdate = false,
     bool NoCapture = false,
-    bool Tour = false)
+    bool Tour = false,
+    bool DemoMessages = false)
 {
     public const string ApplyPage = "apply";
     public const string PreviewPage = "preview";
@@ -50,6 +51,7 @@ public sealed record StartupOptions(
         var cooldownDemo = false;
         var demoWriteHint = false;
         var demoUpdate = false;
+        var demoMessages = false;
         double? zoom = null;
         var demoCharacters = 0;
         var demoCharacterPicker = false;
@@ -121,6 +123,10 @@ public sealed record StartupOptions(
                     demoData = true;
                     demoUpdate = true;
                     break;
+                case "--demo-messages":
+                    demoData = true;
+                    demoMessages = true;
+                    break;
             }
         }
 
@@ -139,7 +145,8 @@ public sealed record StartupOptions(
             demoCharacterPicker,
             demoUpdate,
             noCapture,
-            tour);
+            tour,
+            demoMessages);
     }
 
     private static string ParsePage(string text) => text.ToLowerInvariant() switch

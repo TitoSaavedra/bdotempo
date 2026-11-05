@@ -544,7 +544,7 @@
     <value>Cancel download</value>
   </data>
   <data name="UpdateBar.NotesButton.Content" xml:space="preserve">
-    <value>Release notes</value>
+    <value>Notes</value>
   </data>
   <data name="UpdateBar.CancelButton.Content" xml:space="preserve">
     <value>Cancel</value>
@@ -621,8 +621,11 @@
   <data name="Update.Banner.Title" xml:space="preserve">
     <value>New version {0} available</value>
   </data>
-  <data name="Update.Banner.Hint" xml:space="preserve">
-    <value>You can update now or keep the current version.</value>
+  <data name="UpdateCard.Name" xml:space="preserve">
+    <value>Update available</value>
+  </data>
+  <data name="MessageCard.CloseName" xml:space="preserve">
+    <value>Close</value>
   </data>
   <data name="Update.Banner.PortableHint" xml:space="preserve">
     <value>Portable copy: the new version's page opens.</value>

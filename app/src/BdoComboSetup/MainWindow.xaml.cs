@@ -3,6 +3,7 @@ using BdoComboSetup.Core.Tour;
 using BdoComboSetup.Core.ViewModels;
 using BdoComboSetup.Services;
 using BdoComboSetup.Views;
+using BdoComboSetup.Views.Controls;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -16,6 +17,60 @@ public sealed partial class MainWindow : Window
 {
     /// <summary>The update state for the banner. A getter, because the x:Bind bindings are evaluated inside InitializeComponent.</summary>
     public UpdateViewModel Updates => App.Services.Updates;
+
+    /// <summary>
+    /// Demo only (--demo-messages): shows every kind of message with the shared card: the four informational kinds stacked at
+    /// the bottom right, and a decision centered over a dimmed page. Nothing here reacts to clicks.
+    /// </summary>
+    private void ShowDemoMessages()
+    {
+        var localizer = App.Services.Localizer;
+        MessageCard Card(MessageSeverity severity, string glyph, string title, string? message = null, params string[] buttons)
+        {
+            var card = new MessageCard { Severity = severity, IconGlyph = glyph, Title = title, Message = message ?? string.Empty, IsClosable = true };
+            if (buttons.Length > 0)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                for (var i = 0; i < buttons.Length; i++)
+                {
+                    row.Children.Add(i == 0
+                        ? new Button { Content = buttons[i], Style = (Style)Application.Current.Resources["AccentButtonStyle"] }
+                        : new Button
+                        {
+                            Content = buttons[i],
+                            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                            BorderThickness = new Thickness(0),
+                            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"],
+                        });
+                }
+
+                card.Actions = row;
+            }
+
+            return card;
+        }
+
+        var stack = new StackPanel { Spacing = 10, Width = 340, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 14) };
+        stack.Children.Add(Card(MessageSeverity.Error, "", localizer.Get("Update.Error.Download")));
+        stack.Children.Add(Card(MessageSeverity.Success, "", localizer.Get("Apply.StatusCharacterSaved")));
+        stack.Children.Add(Card(MessageSeverity.Warning, "", localizer.Get("Settings.RestartBar.Title"), localizer.Get("Settings.RestartBar.Message"), localizer.Get("Settings.RestartButton.Content")));
+        stack.Children.Add(Card(MessageSeverity.Information, "", localizer.Format("Update.Banner.Title", "0.1.2"), null, localizer.Get("Update.Action.InstallNow"), localizer.Get("UpdateBar.LaterButton.Content")));
+
+        var decision = Card(MessageSeverity.Information, "", localizer.Get("Apply.CharacterDialog.Title"), localizer.Format("Apply.CharacterDialog.Body", 2, "Guerrero"), "Zeodoum", "BartonKrenn");
+        decision.IsClosable = false;
+        decision.Width = 400;
+        decision.HorizontalAlignment = HorizontalAlignment.Center;
+        decision.VerticalAlignment = VerticalAlignment.Center;
+
+        DemoMessagesLayer.Children.Clear();
+        DemoMessagesLayer.Children.Add(new Border { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x66, 0, 0, 0)) });
+        DemoMessagesLayer.Children.Add(decision);
+        DemoMessagesLayer.Children.Add(stack);
+        DemoMessagesLayer.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Visible for true, collapsed for false. A Window cannot look up the XAML converters, so its bindings use this.</summary>
+    public static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>The tip of the guided tour step that is shown (a new one is built for every step, see ShowTourTip).</summary>
     private TeachingTip? _tourTip;
@@ -55,6 +110,16 @@ public sealed partial class MainWindow : Window
         var settingsLabel = services.Localizer.Get("NavSettingsItem.Content");
         ToolTipService.SetToolTip(SettingsButton, settingsLabel);
         AutomationProperties.SetName(SettingsButton, settingsLabel);
+
+        // The update card is named for screen readers; its icon turns red when the last install try failed.
+        AutomationProperties.SetName(UpdateCard, services.Localizer.Get("UpdateCard.Name"));
+        Updates.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UpdateViewModel.BannerNoteIsError))
+            {
+                UpdateCard.Severity = Updates.BannerNoteIsError ? MessageSeverity.Error : MessageSeverity.Information;
+            }
+        };
 
         // The game state of the status bar: a process lookup every few seconds on the UI thread, never a capture.
         GameDetectedText.Text = services.Localizer.Get("StatusBar.GameDetected");
@@ -130,6 +195,11 @@ public sealed partial class MainWindow : Window
         {
             ["page"] = services.Startup.Page,
         });
+
+        if (services.Startup.DemoMessages)
+        {
+            ShowDemoMessages();
+        }
     }
 
     /// <summary>Shows the game state of the status bar: the green dot when the game process exists, the muted one otherwise.</summary>
@@ -171,9 +241,6 @@ public sealed partial class MainWindow : Window
     /// The Settings gear of the title bar: opens Settings. Settings is a third destination, so while it is shown the click does nothing.
     /// </summary>
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowPage(typeof(SettingsPage));
-
-    /// <summary>Closing the banner (its X) is the same as "Later": hidden for this session.</summary>
-    private void UpdateBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) => Updates.DismissCommand.Execute(null);
 
     /// <summary>
     /// Shows the initial setup page: first run, or from Settings (finishing returns there). The setup has no tabs and no Settings gear.
@@ -479,7 +546,7 @@ public sealed partial class MainWindow : Window
                 : localizer.Get(tour.IsLastStep ? "Tour.Finish" : "Tour.Next"),
             ActionButtonCommand = _tourNext,
         };
-        Grid.SetRowSpan(tip, 4);
+        Grid.SetRowSpan(tip, 3);
         tip.CloseButtonClick += TourTip_CloseButtonClick;
         RootGrid.Children.Add(tip);
         _tourTip = tip;

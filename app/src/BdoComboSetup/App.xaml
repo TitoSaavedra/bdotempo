@@ -85,6 +85,8 @@
                         <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#00000000" />
                         <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#00000000" />
                         <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#66FFFFFF" />
+                        <!-- Opaque surface of the message cards (notifications and decisions): the glass brushes above let the page show through. -->
+                        <SolidColorBrush x:Key="MessageCardBackgroundBrush" Color="#FFFBFAFF" />
                         <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#B8FFFFFF" />
                         <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#D9FFFFFF" />
                         <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#17141325" />
@@ -256,6 +258,8 @@
                         <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="#00000000" />
                         <SolidColorBrush x:Key="SolidBackgroundFillColorTertiaryBrush" Color="#00000000" />
                         <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="#0FFFFFFF" />
+                        <!-- Opaque surface of the message cards (notifications and decisions): the glass brushes above let the page show through. -->
+                        <SolidColorBrush x:Key="MessageCardBackgroundBrush" Color="#FF25223A" />
                         <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="#12FFFFFF" />
                         <SolidColorBrush x:Key="CardBackgroundFillColorSecondaryBrush" Color="#1AFFFFFF" />
                         <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="#17FFFFFF" />

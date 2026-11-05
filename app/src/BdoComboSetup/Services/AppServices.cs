@@ -287,7 +287,7 @@ public sealed class AppServices : IDisposable
             : new GitHubReleaseFeed(transport, logger, $"BDOTempo/{AppVersion.Current}");
         var installerLogPath = Path.Combine(AppLogger.DefaultLogDirectory, $"update-setup-{DateTime.UtcNow:yyyyMMddTHHmmss}.log");
         var updateState = new AppSettingsUpdateStateStore(settings);
-        var updateService = new UpdateService(
+        var liveUpdates = new UpdateService(
             releases,
             new UpdatePackageDownloader(transport, logger, UpdatePackageDownloader.DefaultWorkDirectory),
             new ProcessInstallerLauncher(logger),
@@ -296,6 +296,8 @@ public sealed class AppServices : IDisposable
             AppVersion.Current,
             logger,
             installerLogPath);
+        // The demo never downloads or starts an installer: its install shows a fake progress only (see DemoUpdateService).
+        IUpdateService updateService = startup.DemoData ? new DemoUpdateService(liveUpdates, logger) : liveUpdates;
         var updates = new UpdateViewModel(
             updateService,
             updateState,

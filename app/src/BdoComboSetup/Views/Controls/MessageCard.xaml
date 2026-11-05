@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="BdoComboSetup.Views.Controls.MessageCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- A message card: a rounded glass card with a round severity icon, a title, an optional line of text, an optional progress bar,
+         an optional row of actions (the Actions slot) and an optional close button. It holds no logic of its own about the message. -->
+    <!-- Opaque surface (the glass card brush lets the page show through, which reads badly in the dark theme). -->
+    <Border
+        x:Name="Card"
+        Background="{ThemeResource MessageCardBackgroundBrush}"
+        BorderBrush="{ThemeResource GlassLineBrush}"
+        BorderThickness="1"
+        CornerRadius="12"
+        Padding="16"
+        Translation="0,0,32">
+        <Border.Shadow>
+            <ThemeShadow />
+        </Border.Shadow>
+
+        <!-- The tint of the icon by severity: accent, green, amber or red. -->
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="SeverityStates">
+                <VisualState x:Name="InformationState">
+                    <VisualState.Setters>
+                        <Setter Target="IconChip.Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                        <Setter Target="IconFont.Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="SuccessState">
+                    <VisualState.Setters>
+                        <Setter Target="IconChip.Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+                        <Setter Target="IconFont.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WarningState">
+                    <VisualState.Setters>
+                        <Setter Target="IconChip.Background" Value="{ThemeResource SystemFillColorCautionBackgroundBrush}" />
+                        <Setter Target="IconFont.Foreground" Value="{ThemeResource SystemFillColorCautionBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="ErrorState">
+                    <VisualState.Setters>
+                        <Setter Target="IconChip.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
+                        <Setter Target="IconFont.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <StackPanel Spacing="12">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border
+                    x:Name="IconChip"
+                    Width="28"
+                    Height="28"
+                    VerticalAlignment="Center"
+                    CornerRadius="14">
+                    <!-- Decorative: the title says what the message is. -->
+                    <FontIcon
+                        x:Name="IconFont"
+                        FontSize="14"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AccessibilityView="Raw" />
+                </Border>
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    FontWeight="SemiBold"
+                    TextWrapping="Wrap"
+                    Text="{x:Bind Title, Mode=OneWay}" />
+                <Button
+                    x:Name="CloseButton"
+                    Grid.Column="2"
+                    Width="32"
+                    Height="32"
+                    MinWidth="0"
+                    MinHeight="0"
+                    Padding="0"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Visibility="{x:Bind IsClosable, Mode=OneWay, Converter={StaticResource BoolToVisibility}}"
+                    Click="CloseButton_Click">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
+            </Grid>
+
+            <!-- The secondary line: collapsed when Message is empty. -->
+            <TextBlock
+                x:Name="MessageText"
+                FontSize="12"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind Message, Mode=OneWay}" />
+
+            <!-- Progress from 0 to 100, or indeterminate. -->
+            <ProgressBar
+                Maximum="100"
+                Minimum="0"
+                IsIndeterminate="{x:Bind IsIndeterminate, Mode=OneWay}"
+                Value="{x:Bind ProgressValue, Mode=OneWay}"
+                Visibility="{x:Bind ShowProgress, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- The action buttons: the owner's content (a primary button, subtle buttons). Collapsed when Actions is null. -->
+            <ContentControl
+                x:Name="ActionsHost"
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Actions, Mode=OneWay}" />
+        </StackPanel>
+    </Border>
+</UserControl>

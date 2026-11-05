@@ -102,6 +102,17 @@ public sealed partial class UpdateViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBannerOpen;
 
+    /// <summary>
+    /// The note of the last install try: the "installing" line, or the error. Null when there is none, and then the banner
+    /// shows its actions. It stays until the banner is dismissed or the next install try starts.
+    /// </summary>
+    [ObservableProperty]
+    private string? _bannerNote;
+
+    /// <summary>True when <see cref="BannerNote"/> is an error (the banner's icon turns red).</summary>
+    [ObservableProperty]
+    private bool _bannerNoteIsError;
+
     /// <summary>True when there is a release to install or to open.</summary>
     public bool HasRelease => Release is not null;
 
@@ -114,9 +125,19 @@ public sealed partial class UpdateViewModel : ObservableObject
         ? _localizer.Format("Update.Banner.Title", release.Version.ToString())
         : string.Empty;
 
+    /// <summary>
+    /// The line under the banner title: the percent while downloading, the note of the last install try, else the portable
+    /// hint (empty for the installed copy).
+    /// </summary>
     public string BannerMessage => IsDownloading
         ? _localizer.Format("Update.Banner.Downloading", Math.Round(DownloadPercent).ToString("0", _culture))
-        : _localizer.Get(IsPortable ? "Update.Banner.PortableHint" : "Update.Banner.Hint");
+        : BannerNote ?? (IsPortable ? _localizer.Get("Update.Banner.PortableHint") : string.Empty);
+
+    /// <summary>True when the last install try left a note: the banner shows that note and the dismiss button only.</summary>
+    public bool HasBannerNote => !IsDownloading && BannerNote is not null;
+
+    /// <summary>True when the banner shows its normal actions: install (or open the page), notes and later.</summary>
+    public bool IsBannerIdle => !IsDownloading && BannerNote is null;
 
     /// <summary>The label of the install button: "Install now" for the installed copy, "Open the release page" for the portable copy.</summary>
     public string InstallActionText => _localizer.Get(IsPortable ? "Update.Action.OpenPage" : "Update.Action.InstallNow");
@@ -134,11 +155,13 @@ public sealed partial class UpdateViewModel : ObservableObject
         _logger.Info("update.setting.saved", "Automatic update check setting saved", new Dictionary<string, object?> { ["enabled"] = enabled });
     }
 
-    /// <summary>Hides the banner until the next check; the same release is not shown again in this session.</summary>
+    /// <summary>Hides the banner for the rest of this session only (kept in memory: the next app start shows it again).</summary>
     [RelayCommand]
     private void Dismiss()
     {
         _dismissedVersion = Release?.Version.ToString();
+        BannerNote = null;
+        BannerNoteIsError = false;
         IsBannerOpen = false;
         _logger.Info("update.banner.dismissed", "Update banner dismissed for this session");
     }
@@ -166,6 +189,10 @@ public sealed partial class UpdateViewModel : ObservableObject
             return;
         }
 
+        // A new try starts with a clean banner: the note of the previous try goes away.
+        BannerNote = null;
+        BannerNoteIsError = false;
+
         if (IsPortable)
         {
             OpenReleasePage(release);
@@ -177,18 +204,16 @@ public sealed partial class UpdateViewModel : ObservableObject
             ["version"] = release.Version.ToString(),
         });
         _downloadCancellation = new CancellationTokenSource();
-        IsDownloading = true;
         DownloadPercent = 0;
-        OnPropertyChanged(nameof(BannerMessage));
+        IsDownloading = true;
         SetStatus(StatusSeverity.Information, "Update.Status.Downloading", release.Version.ToString());
         var progress = new Progress<double>(fraction => DownloadPercent = Math.Clamp(fraction * 100, 0, 100));
         try
         {
             var package = await _updates.DownloadAsync(release, progress, _downloadCancellation.Token).ConfigureAwait(true);
             IsDownloading = false;
-            OnPropertyChanged(nameof(BannerMessage));
             _updates.LaunchInstaller(package);
-            SetStatus(StatusSeverity.Information, "Update.Status.Installing", release.Version.ToString());
+            ShowBannerNote(StatusSeverity.Information, "Update.Status.Installing", release.Version.ToString());
             _exitApplication();
         }
         catch (OperationCanceledException)
@@ -201,17 +226,16 @@ public sealed partial class UpdateViewModel : ObservableObject
             {
                 ["code"] = ex.Code.ToString(),
             });
-            SetStatus(StatusSeverity.Error, ErrorKey(ex.Code));
+            ShowBannerNote(StatusSeverity.Error, ErrorKey(ex.Code));
         }
         catch (Exception ex)
         {
             _logger.Error("update.install.unexpected", "The update failed unexpectedly", ex);
-            SetStatus(StatusSeverity.Error, "Update.Error.Download");
+            ShowBannerNote(StatusSeverity.Error, "Update.Error.Download");
         }
         finally
         {
             IsDownloading = false;
-            OnPropertyChanged(nameof(BannerMessage));
             _downloadCancellation?.Dispose();
             _downloadCancellation = null;
         }
@@ -228,7 +252,19 @@ public sealed partial class UpdateViewModel : ObservableObject
     partial void OnIsDownloadingChanged(bool value)
     {
         OnPropertyChanged(nameof(CanCancelDownload));
+        RaiseBannerChanged();
+    }
+
+    // The banner's percent text follows the progress too (the progress bar binds DownloadPercent directly).
+    partial void OnDownloadPercentChanged(double value) => OnPropertyChanged(nameof(BannerMessage));
+
+    partial void OnBannerNoteChanged(string? value) => RaiseBannerChanged();
+
+    private void RaiseBannerChanged()
+    {
         OnPropertyChanged(nameof(BannerMessage));
+        OnPropertyChanged(nameof(HasBannerNote));
+        OnPropertyChanged(nameof(IsBannerIdle));
     }
 
     partial void OnLastCheckedUtcChanged(DateTimeOffset? value) => OnPropertyChanged(nameof(LastCheckLine));
@@ -316,7 +352,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             _logger.Error("update.open.failed", "The release page could not be opened", ex);
-            SetStatus(StatusSeverity.Error, "Update.Error.OpenFailed");
+            ShowBannerNote(StatusSeverity.Error, "Update.Error.OpenFailed");
         }
     }
 
@@ -333,5 +369,16 @@ public sealed partial class UpdateViewModel : ObservableObject
     {
         StatusSeverity = severity;
         StatusMessage = args.Length == 0 ? _localizer.Get(key) : _localizer.Format(key, args);
+    }
+
+    /// <summary>
+    /// Sets the status line and also the note of the banner, so an install outcome (installing or an error) stays visible
+    /// under the title until the banner is dismissed.
+    /// </summary>
+    private void ShowBannerNote(StatusSeverity severity, string key, params object[] args)
+    {
+        SetStatus(severity, key, args);
+        BannerNoteIsError = severity == StatusSeverity.Error;
+        BannerNote = StatusMessage;
     }
 }
