@@ -188,3 +188,49 @@ The old test suites (C# and Python) were deleted on purpose; the new plan to rew
 - The guide importer still uses the "Sucesion:" skills (needs Ancestral Contract) in the PvE guide; the user says Succession uses Suprema or "S:" skills.
 - Ctrl-copy when dropping a cell needs a runtime check; the OCR black-frame threshold (97%) is untested on real captures.
 - `docs/PROJECT_STATE.md` older sections still mention `QuickSlotMap` and the old test counts.
+
+## Handoff 2026-11-05 (night)
+
+State: `main` is pushed up to `22b40da` (release 0.1.1). The repository is PUBLIC (`TitoSaavedra/bdotempo`). Releases v0.1.0 and
+v0.1.1 are published with the installer, the portable zip and `SHA256SUMS.txt`; both were scanned with VirusTotal AFTER publishing
+(all clean) and carry the scan table in their notes plus `VirusTotal-report-<version>.md`. The local branch
+`backup/pre-publish-2026-11-05` keeps the history from before the unpushed commits were cleaned of screenshots (never push it).
+
+### Uncommitted work in the tree (not built as a whole yet)
+- **Update flow fixes (done, compiled):** the startup check no longer has the six-hour throttle (the app always checks when it opens
+  and shows the banner); the silent update now reopens the app (`BDOTempo.iss` has a `[Run]` entry with `skipifnotsilent`,
+  `/RESTARTAPPLICATIONS` removed, `RestartApplications=no`).
+- **Update card (in progress by an agent when the PC was turned off):** the InfoBar in `MainWindow.xaml` is being replaced by a card in
+  the bottom-right corner built on a reusable control `Views/Controls/MessageCard.xaml(.cs)`, plus a `--demo-update` startup flag.
+  Check that it compiles and looks right (use `--demo-update`) before committing; finish it if it is half written.
+
+### Decisions (user, 2026-11-05)
+- ONE message design for the whole app: the card chosen for the update notice (rounded, severity icon in a tint, title, optional
+  text, accent primary button). Informational messages (results, errors, warnings, update) go to the bottom-right corner, stacked,
+  success ones close by themselves, errors keep a close button. Messages that need a decision (choose a character when a class has
+  several, confirm before writing, restart now) stay centered like today's modals but use the same card design. No InfoBars inside
+  pages. Mockup: board "Mensajes de la app" in the design artifact `https://claude.ai/artifact/JAGNgAyQcBJ6xjoAdo5gK6`.
+- Next steps for it: (1) a shared notification host in `MainWindow` (service in Core + stack bottom-right) and move every InfoBar
+  (ApplyComboPage status bar, SettingsPage restart bar, scan messages and status bar) to it; (2) a centered dialog with the same card
+  look replacing the 15 native `ContentDialog` usages (a helper that builds it, with the character list as custom content).
+- Release order from now on: package, publish, THEN scan with VirusTotal and add the table and the report to the release
+  (`C:\Users\TitoS\.claude\skills\virustotal-scan`, repo `X:\Github\Personal\virustotal-scan`, key in the user environment variable
+  `VT_API_KEY`). Reports carry no local paths. Delete temporary files afterwards.
+- Release 0.1.2 is planned with the update fixes and the new message system: install 0.1.1, publish 0.1.2, and check that the
+  installed app shows the card on open and reopens itself after updating (not tested yet).
+- Inno Setup 6 lives in a temp folder of an old Claude session (`...\Temp\claude\C--Users-TitoS\...\scratchpad\inno\ISCC.exe`); after
+  a reboot it may be gone. Reinstall it for good from https://jrsoftware.org/isdl.php and point `INNO_SETUP_COMPILER` to it.
+
+### Open questions for the user
+- Duplicated characters ("no me detecta bien los pjs duplicados"): ask for a repro (which class, what is expected). Roster loading
+  itself did not change (35 characters, 33 manual classes, 2 inferred).
+- Which skills cannot be put in quick slots (needed to look for a pattern in the client data).
+- The app log folder holds OCR debug images (class-compare.png, row-icon-crop.png, rows-icons.png, scrollbar-crop.png): delete them and
+  stop saving them there?
+- The right panel of Combos is too long (parked on purpose).
+- The tour: only steps 1 and 2 were checked live. Steps Editor, Editor settings, Apply and Settings need a hand check (`--tour`).
+
+### Other projects started today
+- `X:\Github\Personal\virustotal-scan` (Python, mise, 116 tests, local repo): `mise run scan -- <paths>` or `--release owner/repo@tag`.
+- `X:\Github\Personal\swiss-knife` (idea only, working name): personal Swiss Army knife (format-survival backup inventory, projects,
+  folders, Docker/WSL disk shrinking, Claude progress panel), plain native WinUI 3 look. Scan findings in its local `notes/` folder.
