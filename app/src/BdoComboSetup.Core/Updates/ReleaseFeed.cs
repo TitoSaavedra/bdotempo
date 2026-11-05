@@ -121,7 +121,7 @@ public sealed class DemoReleaseFeed(SemanticVersion runningVersion, bool newerAv
     {
         cancellationToken.ThrowIfCancellationRequested();
         var version = newerAvailable
-            ? SemanticVersion.Parse("0.2.0")
+            ? SemanticVersion.Parse("9.9.9")
             : runningVersion;
         var release = new ReleaseInfo(
             TagName: "v" + version,

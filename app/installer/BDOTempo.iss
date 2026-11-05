@@ -47,9 +47,10 @@ UsePreviousPrivileges=yes
 UninstallDisplayName=BDOTempo
 UninstallDisplayIcon={app}\BDOTempo.exe
 ; An update over a running copy closes it first (the updater also exits the app before starting this installer).
+; No Restart Manager restart: it could start a second copy next to the [Run] entry that starts the app after a silent install.
 CloseApplications=yes
 CloseApplicationsFilter=BDOTempo.exe
-RestartApplications=yes
+RestartApplications=no
 ShowLanguageDialog=auto
 LanguageDetectionMethod=uilanguage
 
@@ -78,8 +79,11 @@ Name: "{group}\BDOTempo"; Filename: "{app}\BDOTempo.exe"; WorkingDir: "{app}"
 Name: "{group}\{cm:UninstallProgram,BDOTempo}"; Filename: "{uninstallexe}"
 
 [Run]
-; Interactive installs offer to start the app on the last page. A silent install (the updater) does not start it.
+; Interactive installs offer to start the app on the last page (checkbox). Skipped when silent.
 Filename: "{app}\BDOTempo.exe"; Description: "{cm:LaunchApp}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; Silent installs (the updater) start the app again once the files are in place and the assets are assembled ([Code] runs
+; before the [Run] entries). No Description, so no checkbox; runs as the user, not elevated; no arguments.
+Filename: "{app}\BDOTempo.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser skipifnotsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\assets"

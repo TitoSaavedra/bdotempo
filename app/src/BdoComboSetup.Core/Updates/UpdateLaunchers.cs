@@ -19,13 +19,14 @@ public interface IUrlOpener
 
 /// <summary>
 /// The installer arguments. <c>/VERYSILENT</c> shows no wizard; <c>/CLOSEAPPLICATIONS</c> closes a running copy of the app
-/// (the Inno Setup "close applications" check); <c>/RESTARTAPPLICATIONS</c> starts the closed applications again;
-/// <c>/LOG</c> keeps the installer log next to the app logs, so a failed silent update can be read.
+/// (the Inno Setup "close applications" check); <c>/LOG</c> keeps the installer log next to the app logs, so a failed silent
+/// update can be read. The installer starts the app again itself after a silent install (its [Run] section), so no restart
+/// switch is passed here.
 /// </summary>
 public static class InstallerArguments
 {
     public static string ForSilentUpdate(string logPath) =>
-        $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /LOG=\"{logPath}\"";
+        $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /LOG=\"{logPath}\"";
 }
 
 /// <summary>Starts the installer with <see cref="Process.Start(ProcessStartInfo)"/>, without a shell.</summary>

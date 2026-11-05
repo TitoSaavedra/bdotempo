@@ -40,7 +40,7 @@ public sealed record AppSettings
     /// <summary>True when the reminder before writing to a character was turned off ("Don't show again").</summary>
     public bool SkipWriteHint { get; init; }
 
-    /// <summary>Look for a new version when the app starts (at most once every six hours). On by default.</summary>
+    /// <summary>Look for a new version every time the app starts. On by default.</summary>
     public bool CheckUpdatesOnStartup { get; init; } = true;
 
     /// <summary>

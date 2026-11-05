@@ -44,8 +44,8 @@ public sealed class AppSettingsUpdateStateStore(AppSettingsStore settings) : IUp
 public interface IUpdateService
 {
     /// <summary>
-    /// Checks the latest release. A startup check is skipped when the switch is off or when the last check ran less than six
-    /// hours ago; a manual check always runs. Failures are returned as <see cref="UpdateCheckStatus.Failed"/>, never thrown.
+    /// Checks the latest release. A startup check is skipped only when the "check on startup" switch is off; otherwise every
+    /// app start checks. A manual check always runs. Failures are returned as <see cref="UpdateCheckStatus.Failed"/>, never thrown.
     /// </summary>
     Task<UpdateCheckResult> CheckAsync(UpdateTrigger trigger, CancellationToken cancellationToken);
 
@@ -86,19 +86,10 @@ public sealed class UpdateService(
             ["current_version"] = _currentVersion.ToString(),
         });
 
-        if (trigger == UpdateTrigger.Startup)
+        if (trigger == UpdateTrigger.Startup && !_state.CheckOnStartup)
         {
-            if (!_state.CheckOnStartup)
-            {
-                _logger.Info("update.check.skipped", "Automatic check is off in the settings");
-                return new UpdateCheckResult(UpdateCheckStatus.Skipped, null, null, _state.LastCheckedUtc);
-            }
-
-            if (IsThrottled(now))
-            {
-                _logger.Info("update.check.skipped", "Last check was less than six hours ago");
-                return new UpdateCheckResult(UpdateCheckStatus.Skipped, null, null, _state.LastCheckedUtc);
-            }
+            _logger.Info("update.check.skipped", "Automatic check is off in the settings");
+            return new UpdateCheckResult(UpdateCheckStatus.Skipped, null, null, _state.LastCheckedUtc);
         }
 
         try
@@ -116,7 +107,7 @@ public sealed class UpdateService(
         }
         catch (UpdateException ex)
         {
-            // The attempt counts for the six-hour rule too: an offline start must not retry on every launch.
+            // Keeps the time of the attempt for the "last check" line in Settings; the last seen version is kept.
             _state.RecordCheck(now, null);
             scope.Fail(ex);
             _logger.Warn("update.check.failed", "Update check failed", new Dictionary<string, object?>
@@ -138,18 +129,5 @@ public sealed class UpdateService(
             ["version"] = package.Version.ToString(),
         });
         _launcher.Launch(package.FilePath, InstallerArguments.ForSilentUpdate(_installerLogPath));
-    }
-
-    /// <summary>True when the last check is less than the interval old. A last check in the future (the clock moved) is not throttled.</summary>
-    private bool IsThrottled(DateTimeOffset now)
-    {
-        var last = _state.LastCheckedUtc;
-        if (last is null)
-        {
-            return false;
-        }
-
-        var age = now - last.Value;
-        return age >= TimeSpan.Zero && age < UpdateRepository.AutomaticCheckInterval;
     }
 }

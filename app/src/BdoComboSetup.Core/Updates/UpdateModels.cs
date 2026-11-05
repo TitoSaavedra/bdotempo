@@ -23,9 +23,6 @@ public static class UpdateRepository
     /// <summary>Written only into the portable zip, next to the exe. Its presence means "portable mode".</summary>
     public const string PortableMarkerFileName = "portable.flag";
 
-    /// <summary>An automatic check at startup runs at most once in this interval.</summary>
-    public static TimeSpan AutomaticCheckInterval { get; } = TimeSpan.FromHours(6);
-
     /// <summary>Timeout of the release lookup. The download itself has no time limit; it can be cancelled.</summary>
     public static TimeSpan LookupTimeout { get; } = TimeSpan.FromSeconds(15);
 
@@ -90,7 +87,7 @@ public sealed class UpdateException(UpdateErrorCode code, string message, Except
 /// <summary>The outcome of one check.</summary>
 public enum UpdateCheckStatus
 {
-    /// <summary>No check ran: the automatic check is off, or the last one was less than six hours ago.</summary>
+    /// <summary>No check ran: the automatic check at startup is off.</summary>
     Skipped,
 
     /// <summary>The running version is the latest, or newer.</summary>
