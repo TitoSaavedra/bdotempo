@@ -233,3 +233,12 @@ v0.1.1 are published with the installer, the portable zip and `SHA256SUMS.txt`; 
 - `X:\Github\Personal\virustotal-scan` (Python, mise, 116 tests, local repo): `mise run scan -- <paths>` or `--release owner/repo@tag`.
 - `X:\Github\Personal\swiss-knife` (idea only, working name): personal Swiss Army knife (format-survival backup inventory, projects,
   folders, Docker/WSL disk shrinking, Claude progress panel), plain native WinUI 3 look. Scan findings in its local `notes/` folder.
+
+### Update 2026-11-05 (late)
+- Committed: the update flow fixes (`0f1b532`) and the update card on the reusable `MessageCard` control (`8206777`), with opaque card
+  brushes (`MessageCardBackgroundBrush` in App.xaml: the glass theme made the `SolidBackground*` brushes transparent). Checked on
+  screen with `--demo-update` and `--demo-messages` (shows the four informational kinds bottom-right and a centered decision).
+- Still to do for the message system: the notification host and moving every InfoBar to it; the centered card-style dialog replacing the
+  native ContentDialogs (including the release notes popup of the "Notas" button, which is still a native ContentDialog and must use the
+  card design too); the character picker should list the characters as rows. Then release 0.1.2 and test the update on the installed 0.1.1.
+- The user said the buttons' text looked shifted inside the card: re-check alignment of the action row with the title after the dialog work.
