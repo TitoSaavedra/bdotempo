@@ -3,6 +3,7 @@ using BdoComboSetup.Core.Characters;
 using BdoComboSetup.Core.Game;
 using BdoComboSetup.Core.Localization;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.ViewModels;
 using BdoComboSetup.Overlay;
 using Microsoft.UI.Dispatching;
@@ -52,12 +53,14 @@ public sealed class CharacterScanService : IDisposable
         AppLogger logger,
         ICharacterSource characters,
         IReadOnlyList<ClassChoice> classes,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        INotificationService notifications)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(characters);
         ArgumentNullException.ThrowIfNull(classes);
         ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(notifications);
 
         _logger = logger;
         _classes = classes;
@@ -66,7 +69,7 @@ public sealed class CharacterScanService : IDisposable
         _locator = new Win32GameWindowLocator(logger);
         _screen = new GameScreenSource(_locator, new WindowsGraphicsCapture(logger), logger);
         _overlay = new CharacterRowOverlay(logger);
-        ViewModel = new CharacterScanViewModel(characters, classes, localizer, logger);
+        ViewModel = new CharacterScanViewModel(characters, classes, localizer, logger, notifications);
     }
 
     /// <summary>The scan state the Settings page shows: the count, the messages and the review table.</summary>

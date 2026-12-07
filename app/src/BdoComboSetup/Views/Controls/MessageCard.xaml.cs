@@ -70,6 +70,12 @@ public sealed partial class MessageCard : UserControl
         typeof(MessageCard),
         new PropertyMetadata(null, OnActionsChanged));
 
+    public static readonly DependencyProperty BodyProperty = DependencyProperty.Register(
+        nameof(Body),
+        typeof(object),
+        typeof(MessageCard),
+        new PropertyMetadata(null, OnBodyChanged));
+
     public static readonly DependencyProperty IsClosableProperty = DependencyProperty.Register(
         nameof(IsClosable),
         typeof(bool),
@@ -82,6 +88,7 @@ public sealed partial class MessageCard : UserControl
         AutomationProperties.SetName(CloseButton, App.Services.Localizer.Get("MessageCard.CloseName"));
         ApplySeverity();
         ApplyMessage();
+        ApplyBody();
         ApplyActions();
     }
 
@@ -144,6 +151,16 @@ public sealed partial class MessageCard : UserControl
         set => SetValue(ActionsProperty, value);
     }
 
+    /// <summary>
+    /// The body of the card: any content between the message and the actions (a list of rows, a text). Collapsed when null.
+    /// It is named Body, not Content: a UserControl already has a Content property.
+    /// </summary>
+    public object? Body
+    {
+        get => GetValue(BodyProperty);
+        set => SetValue(BodyProperty, value);
+    }
+
     /// <summary>Shows the close (X) button at the top right. Its click raises <see cref="CloseRequested"/>.</summary>
     public bool IsClosable
     {
@@ -190,6 +207,11 @@ public sealed partial class MessageCard : UserControl
     };
 
     private void ApplyMessage() => MessageText.Visibility = string.IsNullOrEmpty(Message) ? Visibility.Collapsed : Visibility.Visible;
+
+    private static void OnBodyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e) =>
+        ((MessageCard)sender).ApplyBody();
+
+    private void ApplyBody() => BodyHost.Visibility = Body is null ? Visibility.Collapsed : Visibility.Visible;
 
     private void ApplyActions() => ActionsHost.Visibility = Actions is null ? Visibility.Collapsed : Visibility.Visible;
 }

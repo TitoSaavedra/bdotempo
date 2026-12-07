@@ -1,4 +1,6 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.Tour;
 using BdoComboSetup.Core.ViewModels;
 using BdoComboSetup.Services;
@@ -18,13 +20,75 @@ public sealed partial class MainWindow : Window
     /// <summary>The update state for the banner. A getter, because the x:Bind bindings are evaluated inside InitializeComponent.</summary>
     public UpdateViewModel Updates => App.Services.Updates;
 
+    /// <summary>The notifications the bottom-right stack shows (a getter: the x:Bind bindings are evaluated inside InitializeComponent).</summary>
+    public NotificationService Notifications => App.Services.Notifications;
+
+    /// <summary>The card tint of a notification kind (the window has no converters, so its bindings call this).</summary>
+    public static MessageSeverity SeverityOf(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Success => MessageSeverity.Success,
+        NotificationKind.Warning => MessageSeverity.Warning,
+        NotificationKind.Error => MessageSeverity.Error,
+        _ => MessageSeverity.Information,
+    };
+
+    /// <summary>The icon of a notification kind: Information E946, Success E73E, Warning E7BA, Error E783 (Segoe Fluent Icons).</summary>
+    public static string GlyphOf(NotificationKind kind) => kind switch
+    {
+        NotificationKind.Success => "",
+        NotificationKind.Warning => "",
+        NotificationKind.Error => "",
+        _ => "",
+    };
+
+    /// <summary>The X of a notification card: the user closes it.</summary>
+    private void NotificationCard_CloseRequested(object sender, EventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: NotificationItem item })
+        {
+            App.Services.Notifications.Close(item.Id, NotificationCloseReason.UserDismissed);
+        }
+    }
+
+    /// <summary>The primary button of a notification card: the service runs its action and closes the card.</summary>
+    private void NotificationAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: NotificationItem item })
+        {
+            App.Services.Notifications.Activate(item.Id);
+        }
+    }
+
     /// <summary>
-    /// Demo only (--demo-messages): shows every kind of message with the shared card: the four informational kinds stacked at
-    /// the bottom right, and a decision centered over a dimmed page. Nothing here reacts to clicks.
+    /// The list is shown only while it has cards: an empty list would still add the stack's spacing under the update card.
+    /// </summary>
+    private void ShowNotificationList() =>
+        NotificationList.Visibility = Notifications.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>
+    /// Demo only (--demo-messages). The four informational kinds go through the real notification service, so they appear in
+    /// the bottom-right stack as in the app (Success and Information close by themselves; the buttons close them). A decision is
+    /// shown centered over a dimmed page with the same card design; that dialog is a later task.
     /// </summary>
     private void ShowDemoMessages()
     {
         var localizer = App.Services.Localizer;
+        var notifications = App.Services.Notifications;
+        notifications.Show(NotificationKind.Error, localizer.Get("Update.Error.Download"));
+        notifications.Show(NotificationKind.Success, localizer.Get("Apply.StatusCharacterSaved"));
+        notifications.Show(
+            NotificationKind.Warning,
+            localizer.Get("Settings.RestartBar.Title"),
+            localizer.Get("Settings.RestartBar.Message"),
+            localizer.Get("Settings.RestartButton.Content"),
+            () => { });
+        notifications.Show(
+            NotificationKind.Information,
+            localizer.Format("Update.Banner.Title", "0.1.2"),
+            null,
+            localizer.Get("Update.Action.InstallNow"),
+            () => { });
+
         MessageCard Card(MessageSeverity severity, string glyph, string title, string? message = null, params string[] buttons)
         {
             var card = new MessageCard { Severity = severity, IconGlyph = glyph, Title = title, Message = message ?? string.Empty, IsClosable = true };
@@ -50,12 +114,6 @@ public sealed partial class MainWindow : Window
             return card;
         }
 
-        var stack = new StackPanel { Spacing = 10, Width = 340, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 14) };
-        stack.Children.Add(Card(MessageSeverity.Error, "", localizer.Get("Update.Error.Download")));
-        stack.Children.Add(Card(MessageSeverity.Success, "", localizer.Get("Apply.StatusCharacterSaved")));
-        stack.Children.Add(Card(MessageSeverity.Warning, "", localizer.Get("Settings.RestartBar.Title"), localizer.Get("Settings.RestartBar.Message"), localizer.Get("Settings.RestartButton.Content")));
-        stack.Children.Add(Card(MessageSeverity.Information, "", localizer.Format("Update.Banner.Title", "0.1.2"), null, localizer.Get("Update.Action.InstallNow"), localizer.Get("UpdateBar.LaterButton.Content")));
-
         var decision = Card(MessageSeverity.Information, "", localizer.Get("Apply.CharacterDialog.Title"), localizer.Format("Apply.CharacterDialog.Body", 2, "Guerrero"), "Zeodoum", "BartonKrenn");
         decision.IsClosable = false;
         decision.Width = 400;
@@ -65,7 +123,6 @@ public sealed partial class MainWindow : Window
         DemoMessagesLayer.Children.Clear();
         DemoMessagesLayer.Children.Add(new Border { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x66, 0, 0, 0)) });
         DemoMessagesLayer.Children.Add(decision);
-        DemoMessagesLayer.Children.Add(stack);
         DemoMessagesLayer.Visibility = Visibility.Visible;
     }
 
@@ -106,6 +163,9 @@ public sealed partial class MainWindow : Window
         var services = App.Services;
         Title = services.Localizer.Get("AppTitle");
 
+        // The centered dialogs are drawn by the DialogLayer (see the XAML); the dialog service needs it to show them.
+        services.Dialogs.Attach(DialogLayer);
+
         // The Settings button takes its accessible name and tooltip from the Settings resource (the same text as before).
         var settingsLabel = services.Localizer.Get("NavSettingsItem.Content");
         ToolTipService.SetToolTip(SettingsButton, settingsLabel);
@@ -120,6 +180,10 @@ public sealed partial class MainWindow : Window
                 UpdateCard.Severity = Updates.BannerNoteIsError ? MessageSeverity.Error : MessageSeverity.Information;
             }
         };
+
+        // The notifications: the stack's list is shown only while it has cards.
+        ((INotifyCollectionChanged)Notifications.Items).CollectionChanged += (_, _) => ShowNotificationList();
+        ShowNotificationList();
 
         // The game state of the status bar: a process lookup every few seconds on the UI thread, never a capture.
         GameDetectedText.Text = services.Localizer.Get("StatusBar.GameDetected");
@@ -195,6 +259,15 @@ public sealed partial class MainWindow : Window
         {
             ["page"] = services.Startup.Page,
         });
+
+        if (services.Startup.DemoDialog)
+        {
+            // Demo only (--demo-dialog): one sample centered dialog. Deferred until the window is set up, so the host has its XamlRoot.
+            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                _ = DialogDemo.ShowAsync(services.Dialogs, services.Localizer);
+            });
+        }
 
         if (services.Startup.DemoMessages)
         {

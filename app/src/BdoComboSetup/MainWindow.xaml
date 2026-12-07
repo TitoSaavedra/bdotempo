@@ -5,12 +5,47 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:BdoComboSetup"
     xmlns:controls="using:BdoComboSetup.Views.Controls"
+    xmlns:core="using:BdoComboSetup.Core.Notifications"
     >
 
     <!-- Translucent system backdrop; the glass gradient below covers it, the tint on top keeps the glass look. -->
     <Window.SystemBackdrop>
         <DesktopAcrylicBackdrop />
     </Window.SystemBackdrop>
+
+    <Window.Resources>
+        <!-- The templates of a notification card. A notification with an action gets the accent button; the others get the plain card.
+             The selector picks one. x:Bind uses the static functions of this window, because a window has no converters. -->
+        <DataTemplate x:Key="PlainNotificationTemplate" x:DataType="core:NotificationItem">
+            <controls:MessageCard
+                Severity="{x:Bind local:MainWindow.SeverityOf(Kind), Mode=OneTime}"
+                IconGlyph="{x:Bind local:MainWindow.GlyphOf(Kind), Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                Message="{x:Bind Message, Mode=OneTime}"
+                IsClosable="True"
+                CloseRequested="NotificationCard_CloseRequested" />
+        </DataTemplate>
+        <DataTemplate x:Key="ActionNotificationTemplate" x:DataType="core:NotificationItem">
+            <controls:MessageCard
+                Severity="{x:Bind local:MainWindow.SeverityOf(Kind), Mode=OneTime}"
+                IconGlyph="{x:Bind local:MainWindow.GlyphOf(Kind), Mode=OneTime}"
+                Title="{x:Bind Title, Mode=OneTime}"
+                Message="{x:Bind Message, Mode=OneTime}"
+                IsClosable="True"
+                CloseRequested="NotificationCard_CloseRequested">
+                <controls:MessageCard.Actions>
+                    <Button
+                        Content="{x:Bind ActionLabel, Mode=OneTime}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="NotificationAction_Click" />
+                </controls:MessageCard.Actions>
+            </controls:MessageCard>
+        </DataTemplate>
+        <controls:NotificationTemplateSelector
+            x:Key="NotificationTemplates"
+            PlainTemplate="{StaticResource PlainNotificationTemplate}"
+            ActionTemplate="{StaticResource ActionNotificationTemplate}" />
+    </Window.Resources>
 
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
@@ -115,54 +150,74 @@
         <!-- The pages are shown here; the code-behind navigates (there is no side menu). -->
         <Frame x:Name="ContentFrame" Grid.Row="1" />
 
-        <!-- Update card: bottom-right over the page, shown while the banner is open (a newer release exists and was not dismissed).
-             It never installs by itself; the buttons do. Its actions switch by state: downloading (Cancel), idle (install, notes,
-             later) and a note (the installing line or the error of the last try: later only). Only the card takes clicks. -->
-        <controls:MessageCard
-            x:Name="UpdateCard"
+        <!-- Demo only (the demo-messages startup flag): the centered decision, filled by ShowDemoMessages. Never takes clicks. It sits
+             under the notification stack, so the informational cards of the demo are not dimmed. -->
+        <Grid x:Name="DemoMessagesLayer" Grid.Row="1" Visibility="Collapsed" IsHitTestVisible="False" />
+
+        <!-- The bottom-right stack, over the page: the update card, then the notifications (the app's messages), oldest first.
+             It takes clicks only on its cards; the space around it passes clicks to the page. -->
+        <StackPanel
+            x:Name="NotificationStack"
             Grid.Row="1"
             Width="340"
             Margin="0,0,14,14"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
-            IconGlyph="&#xE896;"
-            Title="{x:Bind Updates.BannerTitle, Mode=OneWay}"
-            Message="{x:Bind Updates.BannerMessage, Mode=OneWay}"
-            ShowProgress="{x:Bind Updates.IsDownloading, Mode=OneWay}"
-            ProgressValue="{x:Bind Updates.DownloadPercent, Mode=OneWay}"
-            Visibility="{x:Bind local:MainWindow.Show(Updates.IsBannerOpen), Mode=OneWay}">
-            <controls:MessageCard.Actions>
-                <Grid>
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Spacing="6"
-                        Visibility="{x:Bind local:MainWindow.Show(Updates.IsBannerIdle), Mode=OneWay}">
-                        <Button
-                            Command="{x:Bind Updates.InstallCommand}"
-                            Content="{x:Bind Updates.InstallActionText, Mode=OneWay}"
-                            Style="{StaticResource AccentButtonStyle}" />
-                        <Button x:Uid="UpdateBar/NotesButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Click="UpdateNotes_Click" />
-                        <Button x:Uid="UpdateBar/LaterButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Command="{x:Bind Updates.DismissCommand}" />
-                    </StackPanel>
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Visibility="{x:Bind local:MainWindow.Show(Updates.HasBannerNote), Mode=OneWay}">
-                        <Button x:Uid="UpdateBar/LaterButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Command="{x:Bind Updates.DismissCommand}" />
-                    </StackPanel>
-                    <StackPanel
-                        Orientation="Horizontal"
-                        Visibility="{x:Bind local:MainWindow.Show(Updates.IsDownloading), Mode=OneWay}">
-                        <Button
-                            x:Uid="UpdateBar/CancelButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                            Command="{x:Bind Updates.CancelDownloadCommand}"
-                            IsEnabled="{x:Bind Updates.CanCancelDownload, Mode=OneWay}" />
-                    </StackPanel>
-                </Grid>
-            </controls:MessageCard.Actions>
-        </controls:MessageCard>
+            Spacing="10">
 
-        <!-- Demo only (the demo-messages startup flag): every kind of message, filled by ShowDemoMessages. Never takes clicks. -->
-        <Grid x:Name="DemoMessagesLayer" Grid.Row="1" Visibility="Collapsed" IsHitTestVisible="False" />
+            <!-- Update card: shown while the banner is open (a newer release exists and was not dismissed).
+                 It never installs by itself; the buttons do. Its actions switch by state: downloading (Cancel), idle (install, notes,
+                 later) and a note (the installing line or the error of the last try: later only). -->
+            <controls:MessageCard
+                x:Name="UpdateCard"
+                IconGlyph="&#xE896;"
+                Title="{x:Bind Updates.BannerTitle, Mode=OneWay}"
+                Message="{x:Bind Updates.BannerMessage, Mode=OneWay}"
+                ShowProgress="{x:Bind Updates.IsDownloading, Mode=OneWay}"
+                ProgressValue="{x:Bind Updates.DownloadPercent, Mode=OneWay}"
+                Visibility="{x:Bind local:MainWindow.Show(Updates.IsBannerOpen), Mode=OneWay}">
+                <controls:MessageCard.Actions>
+                    <Grid>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            Visibility="{x:Bind local:MainWindow.Show(Updates.IsBannerIdle), Mode=OneWay}">
+                            <Button
+                                Command="{x:Bind Updates.InstallCommand}"
+                                Content="{x:Bind Updates.InstallActionText, Mode=OneWay}"
+                                Style="{StaticResource AccentButtonStyle}" />
+                            <Button x:Uid="UpdateBar/NotesButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Click="UpdateNotes_Click" />
+                            <Button x:Uid="UpdateBar/LaterButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Command="{x:Bind Updates.DismissCommand}" />
+                        </StackPanel>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Visibility="{x:Bind local:MainWindow.Show(Updates.HasBannerNote), Mode=OneWay}">
+                            <Button x:Uid="UpdateBar/LaterButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Command="{x:Bind Updates.DismissCommand}" />
+                        </StackPanel>
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Visibility="{x:Bind local:MainWindow.Show(Updates.IsDownloading), Mode=OneWay}">
+                            <Button
+                                x:Uid="UpdateBar/CancelButton" Background="Transparent" BorderThickness="0" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Command="{x:Bind Updates.CancelDownloadCommand}"
+                                IsEnabled="{x:Bind Updates.CanCancelDownload, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </controls:MessageCard.Actions>
+            </controls:MessageCard>
+
+            <!-- The notifications: one card per message. The list is collapsed while it is empty (see the code-behind). -->
+            <ItemsControl
+                x:Name="NotificationList"
+                ItemsSource="{x:Bind Notifications.Items, Mode=OneWay}"
+                ItemTemplateSelector="{StaticResource NotificationTemplates}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Spacing="10" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+        </StackPanel>
 
         <!-- Thin status bar: the game state on the left (polled by the code-behind, never a capture). -->
         <Border
@@ -233,5 +288,9 @@
                     Opacity="0.7" />
             </Border>
         </Canvas>
+
+        <!-- The centered dialogs (the card look over a dimmed window). Last child of the root, so it covers the pages, the update card
+             and the tour's tip while a dialog is open. Collapsed otherwise; DialogService draws into it. -->
+        <controls:DialogHost x:Name="DialogLayer" Grid.RowSpan="3" />
     </Grid>
 </Window>

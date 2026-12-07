@@ -8,20 +8,13 @@ using BdoComboSetup.Core.Combo;
 using BdoComboSetup.Core.Game;
 using BdoComboSetup.Core.Localization;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.Operations;
 using BdoComboSetup.Core.Search;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BdoComboSetup.Core.ViewModels;
-
-public enum StatusSeverity
-{
-    Information,
-    Success,
-    Warning,
-    Error,
-}
 
 /// <summary>
 /// The "Apply combo" page: the character, the class and spec (each with its guide from the catalog), the working copy
@@ -62,6 +55,10 @@ public sealed partial class ApplyComboViewModel : ObservableObject
     private readonly Action<string>? _rememberCharacter;
     private readonly GuideTexts? _guideTexts;
     private readonly CharacterComboReader? _currentCombo;
+    private readonly INotificationService _notifications;
+
+    /// <summary>The notification that shows the outcome of the last action. A new outcome replaces it.</summary>
+    private Guid? _statusNoticeId;
 
     public ApplyComboViewModel(
         ICombosCatalog catalog,
@@ -73,6 +70,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         ILocalizer localizer,
         CultureInfo culture,
         AppLogger logger,
+        INotificationService notifications,
         ClassSkillSource? classSkills = null,
         string? lastCharacterPcid = null,
         Action<string>? rememberCharacter = null,
@@ -88,8 +86,10 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(culture);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(notifications);
 
         _catalog = catalog;
+        _notifications = notifications;
         _lastCharacterPcid = lastCharacterPcid;
         _rememberCharacter = rememberCharacter;
         _characters = characters;
@@ -284,15 +284,6 @@ public sealed partial class ApplyComboViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ConfirmWriteCommand))]
     private bool _reviewHasChanges;
 
-    [ObservableProperty]
-    private string _statusMessage = string.Empty;
-
-    [ObservableProperty]
-    private StatusSeverity _statusSeverity = StatusSeverity.Information;
-
-    [ObservableProperty]
-    private bool _isStatusOpen;
-
     public bool HasEditor => Editor is not null;
 
     /// <summary>A spec is selected, its guide is not loading, and the catalog has no guide for it.</summary>
@@ -397,7 +388,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.Error("apply.characters.failed", "The characters could not be read", ex);
-            ShowStatus(StatusSeverity.Error, "Apply.StatusCharactersFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusCharactersFailed");
         }
 
         var previous = SelectedCharacter?.Pcid ?? _lastCharacterPcid;
@@ -454,7 +445,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         var account = ActiveAccount ?? _characters.ActiveAccount();
         if (account is null)
         {
-            ShowStatus(StatusSeverity.Warning, "Apply.StatusCharacterNoAccount");
+            ShowStatus(NotificationKind.Warning, "Apply.StatusCharacterNoAccount");
             return -1;
         }
 
@@ -484,14 +475,14 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         var account = ActiveAccount;
         if (account is null)
         {
-            ShowStatus(StatusSeverity.Warning, "Apply.StatusCharacterNoAccount");
+            ShowStatus(NotificationKind.Warning, "Apply.StatusCharacterNoAccount");
             return;
         }
 
         if (classType is int chosen && ClassChoices.All(choice => choice.ClassType != chosen))
         {
             _logger.Warn("apply.character.class_unknown", "The chosen class is not in the catalog; nothing saved");
-            ShowStatus(StatusSeverity.Warning, "Apply.StatusCharacterInvalid");
+            ShowStatus(NotificationKind.Warning, "Apply.StatusCharacterInvalid");
             return;
         }
 
@@ -503,11 +494,11 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             _logger.Error("apply.character.save_failed", "The character name or class could not be saved", ex);
-            ShowStatus(StatusSeverity.Error, "Apply.StatusCharacterFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusCharacterFailed");
             return;
         }
 
-        ShowStatus(StatusSeverity.Success, "Apply.StatusCharacterSaved");
+        ShowStatus(NotificationKind.Success, "Apply.StatusCharacterSaved");
         await RefreshCharactersAsync();
     }
 
@@ -602,7 +593,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             _selectedSlots[(editor.ClassType, editor.SpecId)] = slot.Slot;
             slot.Refresh(saved);
             ComboName = saved.Name ?? string.Empty;
-            ShowStatus(StatusSeverity.Success, "Apply.StatusSaved");
+            ShowStatus(NotificationKind.Success, "Apply.StatusSaved");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -612,7 +603,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                 ["spec"] = editor.SpecId,
                 ["slot"] = slot.Slot,
             });
-            ShowStatus(StatusSeverity.Error, "Apply.StatusSaveFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusSaveFailed");
         }
     }
 
@@ -636,7 +627,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                 {
                     ["slot"] = slot.Slot,
                 });
-                ShowStatus(StatusSeverity.Warning, "Apply.StatusSlotEmpty");
+                ShowStatus(NotificationKind.Warning, "Apply.StatusSlotEmpty");
                 return;
             }
 
@@ -646,7 +637,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             slot.Refresh(saved);
             ComboName = saved.Name ?? string.Empty;
             CloseReview();
-            ShowStatus(StatusSeverity.Success, "Apply.StatusLoaded");
+            ShowStatus(NotificationKind.Success, "Apply.StatusLoaded");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -656,7 +647,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                 ["spec"] = editor.SpecId,
                 ["slot"] = slot.Slot,
             });
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
     }
 
@@ -678,7 +669,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         {
             if (!_profiles.DeleteSlot(editor.ClassType, editor.SpecId, slot.Slot))
             {
-                ShowStatus(StatusSeverity.Warning, "Apply.StatusSlotEmpty");
+                ShowStatus(NotificationKind.Warning, "Apply.StatusSlotEmpty");
                 return;
             }
 
@@ -686,7 +677,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             ComboName = string.Empty;
             editor.MarkNotSaved();
             CloseReview();
-            ShowStatus(StatusSeverity.Success, "Apply.StatusSlotDeleted");
+            ShowStatus(NotificationKind.Success, "Apply.StatusSlotDeleted");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -696,7 +687,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                 ["spec"] = editor.SpecId,
                 ["slot"] = slot.Slot,
             });
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
     }
 
@@ -718,7 +709,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         var account = ActiveAccount;
         if (reader is null || character is null || account is null || !reader.IsDataFolderReady)
         {
-            ShowStatus(StatusSeverity.Warning, "Apply.StatusImportUnavailable");
+            ShowStatus(NotificationKind.Warning, "Apply.StatusImportUnavailable");
             return;
         }
 
@@ -734,20 +725,20 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             var combo = await Task.Run(() => reader.Read(account, pcid));
             if (combo is null)
             {
-                ShowStatus(StatusSeverity.Error, "Apply.StatusImportFailed");
+                ShowStatus(NotificationKind.Error, "Apply.StatusImportFailed");
                 return;
             }
 
             if (character.ClassType is not int classType)
             {
-                ShowStatus(StatusSeverity.Warning, "Apply.StatusImportNoClass");
+                ShowStatus(NotificationKind.Warning, "Apply.StatusImportNoClass");
                 return;
             }
 
             var option = Classes.FirstOrDefault(item => item.ClassType == classType);
             if (option is null)
             {
-                ShowStatus(StatusSeverity.Warning, "Apply.StatusImportOtherClass");
+                ShowStatus(NotificationKind.Warning, "Apply.StatusImportOtherClass");
                 return;
             }
 
@@ -759,19 +750,19 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             var editor = Editor;
             if (editor is null)
             {
-                ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+                ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
                 return;
             }
 
             var count = editor.ImportCharacterCombo(combo);
             CloseReview();
-            ShowStatus(StatusSeverity.Success, "Apply.StatusImported", count);
+            ShowStatus(NotificationKind.Success, "Apply.StatusImported", count);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             scope.Fail(ex);
             _logger.Error("apply.import.failed", "The character's combo could not be imported", ex);
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
         finally
         {
@@ -791,7 +782,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
 
         editor.ResetToBase();
         CloseReview();
-        ShowStatus(StatusSeverity.Success, "Apply.StatusRestored");
+        ShowStatus(NotificationKind.Success, "Apply.StatusRestored");
     }
 
     /// <summary>Updates the ten slot rows of a guide with what the store holds, and selects the remembered slot.</summary>
@@ -851,7 +842,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         {
             _logger.Warn("apply.review.stale", "The working copy changed after the review; the write was refused");
             CloseReview();
-            ShowStatus(StatusSeverity.Warning, "Apply.StatusStale");
+            ShowStatus(NotificationKind.Warning, "Apply.StatusStale");
             return;
         }
 
@@ -882,7 +873,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.Error("apply.failed", "Combo write request failed", ex);
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
         finally
         {
@@ -1030,7 +1021,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                 ["spec"] = spec.Id,
             });
             Editor = null;
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
         finally
         {
@@ -1118,7 +1109,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         {
             _logger.Error("apply.failed", "Combo dry run failed", ex);
             CloseReview();
-            ShowStatus(StatusSeverity.Error, "Apply.StatusFailed");
+            ShowStatus(NotificationKind.Error, "Apply.StatusFailed");
         }
         finally
         {
@@ -1219,7 +1210,7 @@ public sealed partial class ApplyComboViewModel : ObservableObject
     {
         var diff = result.Diff;
         var lines = new List<string>();
-        var severity = StatusSeverity.Information;
+        var severity = NotificationKind.Information;
         switch (result.Outcome)
         {
             case OperationOutcome.DryRun:
@@ -1228,22 +1219,22 @@ public sealed partial class ApplyComboViewModel : ObservableObject
                     : _localizer.Get("Apply.Result.DryRunUnchanged"));
                 break;
             case OperationOutcome.Written:
-                severity = StatusSeverity.Success;
+                severity = NotificationKind.Success;
                 lines.Add(_localizer.Format("Apply.Result.Written", ChangeCount(diff)));
                 break;
             case OperationOutcome.Unchanged:
                 lines.Add(_localizer.Get("Apply.Result.Unchanged"));
                 break;
             case OperationOutcome.Refused:
-                severity = StatusSeverity.Warning;
+                severity = NotificationKind.Warning;
                 lines.Add(_localizer.Format("Apply.Result.Refused", ProblemText(result)));
                 break;
             case OperationOutcome.RolledBack:
-                severity = StatusSeverity.Error;
+                severity = NotificationKind.Error;
                 lines.Add(_localizer.Format("Apply.Result.RolledBack", ProblemText(result)));
                 break;
             default:
-                severity = StatusSeverity.Error;
+                severity = NotificationKind.Error;
                 lines.Add(_localizer.Format("Apply.Result.Failed", ProblemText(result)));
                 break;
         }
@@ -1258,9 +1249,8 @@ public sealed partial class ApplyComboViewModel : ObservableObject
             lines.Add(_localizer.Format("Apply.Result.Warnings", result.Warnings.Count));
         }
 
-        StatusMessage = string.Join(Environment.NewLine, lines);
-        StatusSeverity = severity;
-        IsStatusOpen = true;
+        // The first line is the outcome; the backup path and the warning count go under it.
+        PublishStatus(severity, lines[0], lines.Count > 1 ? string.Join(Environment.NewLine, lines.Skip(1)) : null);
     }
 
     private static int ChangeCount(CharacterDiff? diff) =>
@@ -1309,11 +1299,24 @@ public sealed partial class ApplyComboViewModel : ObservableObject
         return option?.Name ?? _localizer.Format("Apply.Review.UnknownSkill", skillNo);
     }
 
-    private void ShowStatus(StatusSeverity severity, string messageKey, params object[] args)
+    private void ShowStatus(NotificationKind severity, string messageKey, params object[] args)
     {
-        StatusMessage = args.Length == 0 ? _localizer.Get(messageKey) : _localizer.Format(messageKey, args);
-        StatusSeverity = severity;
-        IsStatusOpen = true;
+        var text = args.Length == 0 ? _localizer.Get(messageKey) : _localizer.Format(messageKey, args);
+        PublishStatus(severity, text, null);
+    }
+
+    /// <summary>
+    /// Publishes the outcome of the last action as a notification. A new outcome replaces the one shown before, so the corner
+    /// holds one outcome of this page at a time, as the old status bar did.
+    /// </summary>
+    private void PublishStatus(NotificationKind severity, string title, string? message)
+    {
+        if (_statusNoticeId is { } previous)
+        {
+            _notifications.Close(previous, NotificationCloseReason.ClosedByApp);
+        }
+
+        _statusNoticeId = _notifications.Show(severity, title, message);
     }
 }
 

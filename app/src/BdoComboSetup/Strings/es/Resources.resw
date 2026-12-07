@@ -642,12 +642,6 @@
   <data name="Settings.ScanHeader.Text" xml:space="preserve">
     <value>Nombres de personaje (OCR)</value>
   </data>
-  <data name="Settings.ScanDialogTitle" xml:space="preserve">
-    <value>Abre Black Desert</value>
-  </data>
-  <data name="Settings.ScanDialogClose" xml:space="preserve">
-    <value>Entendido</value>
-  </data>
   <data name="Settings.ScanStartButton.Content" xml:space="preserve">
     <value>Empezar a leer</value>
   </data>
@@ -974,4 +968,16 @@
   <data name="Settings.HelpHeader.Text" xml:space="preserve"><value>Ayuda</value></data>
   <data name="Settings.HelpTourLabel.Text" xml:space="preserve"><value>Tour guiado</value></data>
   <data name="Settings.HelpTourButton.Content" xml:space="preserve"><value>Repetir tour</value></data>
+  <data name="Dialog.Demo.Title" xml:space="preserve">
+    <value>Elige un personaje</value>
+  </data>
+  <data name="Dialog.Demo.Message" xml:space="preserve">
+    <value>Así se ve el diálogo centrado con la tarjeta de mensajes. Elige una fila y confirma, o cancela.</value>
+  </data>
+  <data name="Dialog.Demo.Primary" xml:space="preserve">
+    <value>Confirmar</value>
+  </data>
+  <data name="Dialog.Demo.Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
 </root>

@@ -10,9 +10,11 @@ using BdoComboSetup.Core.Files;
 using BdoComboSetup.Core.Game;
 using BdoComboSetup.Core.GameData;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.Settings;
 using BdoComboSetup.Core.Updates;
 using BdoComboSetup.Core.ViewModels;
+using Microsoft.UI.Dispatching;
 using System.Globalization;
 
 namespace BdoComboSetup.Services;
@@ -52,6 +54,8 @@ public sealed class AppServices : IDisposable
         ThemeService theme,
         GameDetectionMonitor gameDetection,
         TourService tour,
+        NotificationService notifications,
+        DialogService dialogs,
         HttpClient httpClient)
     {
         Logger = logger;
@@ -71,6 +75,8 @@ public sealed class AppServices : IDisposable
         Theme = theme;
         GameDetection = gameDetection;
         Tour = tour;
+        Notifications = notifications;
+        Dialogs = dialogs;
         _httpClient = httpClient;
     }
 
@@ -125,6 +131,18 @@ public sealed class AppServices : IDisposable
     public TourService Tour { get; }
 
     /// <summary>
+    /// The notifications: the messages of the pages, shown as cards in the bottom-right corner. Every view model publishes
+    /// through <see cref="INotificationService"/>; the window binds to its list.
+    /// </summary>
+    public NotificationService Notifications { get; }
+
+    /// <summary>
+    /// The centered dialogs (the card look over a dimmed window), answered one at a time. The view models and the pages ask for
+    /// them through the IDialogService interface of the Core; the main window attaches its host to this service.
+    /// </summary>
+    public DialogService Dialogs { get; }
+
+    /// <summary>
     /// True when the initial setup must be shown: it was never finished, or the saved data folder is no longer usable. The
     /// demo never asks (it has its own temporary folder).
     /// </summary>
@@ -155,6 +173,11 @@ public sealed class AppServices : IDisposable
         var language = LanguageSetup.Apply(settings.Settings.Language, logger);
         var culture = new CultureInfo(language);
         var localizer = new ResourceLocalizer(logger);
+
+        // The notifications run their auto-close timers on the UI thread: the expiries are handed to this dispatcher.
+        var dispatcher = DispatcherQueue.GetForCurrentThread()
+            ?? throw new InvalidOperationException("The app services must be created on the UI thread.");
+        var notifications = new NotificationService(TimeProvider.System, logger, action => dispatcher.TryEnqueue(() => action()));
 
         // The initial setup: the data folder found on this PC (or the saved one) and the account. Needed once.
         var setup = new SetupViewModel(settings, localizer, logger);
@@ -234,6 +257,7 @@ public sealed class AppServices : IDisposable
             localizer,
             culture,
             logger,
+            notifications,
             classSkills,
             settings.Settings.LastCharacterPcid,
             pcid => settings.Update(current => current with { LastCharacterPcid = pcid }),
@@ -241,7 +265,7 @@ public sealed class AppServices : IDisposable
             currentCombo);
 
         // The character name scan: OCR of the selection screen with the green overlay. It reads the game, never writes it.
-        var characterScan = new CharacterScanService(logger, roster, applyCombo.ClassChoices, localizer);
+        var characterScan = new CharacterScanService(logger, roster, applyCombo.ClassChoices, localizer, notifications);
 
         // The Preview page reads its display, layouts and the quick keys of the active account once, at startup (restart applies a change).
         GameDisplaySettings? display = startup.DemoData ? DemoGameLayouts.Display : (string.IsNullOrWhiteSpace(locator.DataRoot) ? null : GameOptionLoader.Load(GameOptionLoader.PathIn(locator.DataRoot), logger));
@@ -276,7 +300,15 @@ public sealed class AppServices : IDisposable
             logger,
             slots);
 
-        var settingsView = new SettingsViewModel(settings, locator, localizer, logger, language);
+        // The restart warning's action restarts the app (the same restart the Settings page used to start).
+        var settingsView = new SettingsViewModel(
+            settings,
+            locator,
+            localizer,
+            logger,
+            language,
+            notifications,
+            () => AppRestarter.Restart(logger));
 
         // The updater reads the GitHub release of the app. The demo answers from memory (no network): "a newer version exists"
         // with --demo-update, else "you have the latest". The portable zip (marker file next to the exe) opens the release page.
@@ -318,6 +350,9 @@ public sealed class AppServices : IDisposable
         // The guided tour: its rules are in the Core; the service logs them and tells the window to draw the tip.
         var tour = new TourService(logger);
 
+        // The centered dialogs: the window attaches its host to this service (MainWindow constructor).
+        var dialogs = new DialogService(logger);
+
         return new AppServices(
             logger,
             localizer,
@@ -336,12 +371,15 @@ public sealed class AppServices : IDisposable
             theme,
             gameDetection,
             tour,
+            notifications,
+            dialogs,
             httpClient);
     }
 
     public void Dispose()
     {
         CharacterScan.Dispose();
+        Notifications.Dispose();
         Logger.Dispose();
         _httpClient.Dispose();
     }

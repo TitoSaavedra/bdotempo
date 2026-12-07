@@ -109,6 +109,12 @@
                 Value="{x:Bind ProgressValue, Mode=OneWay}"
                 Visibility="{x:Bind ShowProgress, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
 
+            <!-- The body: any content the owner gives (a list of rows, a text), between the message and the actions. Collapsed when Body is null. -->
+            <ContentControl
+                x:Name="BodyHost"
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Body, Mode=OneWay}" />
+
             <!-- The action buttons: the owner's content (a primary button, subtle buttons). Collapsed when Actions is null. -->
             <ContentControl
                 x:Name="ActionsHost"

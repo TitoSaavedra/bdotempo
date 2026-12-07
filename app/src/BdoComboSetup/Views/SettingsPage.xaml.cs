@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Diagnostics;
 using BdoComboSetup.Core.Characters;
 using BdoComboSetup.Core.Combo;
 using BdoComboSetup.Core.Search;
@@ -219,15 +218,6 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    /// <summary>Maps the view model's severity to the InfoBar's enum (the view models do not reference WinUI).</summary>
-    public InfoBarSeverity ToInfoBarSeverity(StatusSeverity severity) => severity switch
-    {
-        StatusSeverity.Success => InfoBarSeverity.Success,
-        StatusSeverity.Warning => InfoBarSeverity.Warning,
-        StatusSeverity.Error => InfoBarSeverity.Error,
-        _ => InfoBarSeverity.Informational,
-    };
-
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -287,34 +277,13 @@ public sealed partial class SettingsPage : Page
     {
         try
         {
-            var started = await App.Services.CharacterScan.StartAsync();
-            if (!started && Scan.IsMessageOpen)
-            {
-                await ShowScanDialogAsync(Scan.Message);
-            }
+            // A refused start is shown by the scan's notification (the view model publishes it).
+            await App.Services.CharacterScan.StartAsync();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             App.Services.Logger.Error("settings.scan_start_failed", "The character scan could not start", ex);
         }
-    }
-
-    /// <summary>
-    /// The scan could not start (no game window, minimized, no account, no OCR language): says it in a dialog, because the
-    /// small line under the buttons is easy to miss while the game is in front.
-    /// </summary>
-    private async Task ShowScanDialogAsync(string message)
-    {
-        var localizer = App.Services.Localizer;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = localizer.Get("Settings.ScanDialogTitle"),
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = localizer.Get("Settings.ScanDialogClose"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        await dialog.ShowAsync();
     }
 
     /// <summary>The user is done scrolling: stop reading and build the review table.</summary>
@@ -556,22 +525,5 @@ public sealed partial class SettingsPage : Page
         var characters = (sender.SelectedItem?.Tag as string) == "characters";
         GeneralScroll.Visibility = characters ? Visibility.Collapsed : Visibility.Visible;
         TabCharacters.Visibility = characters ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// <summary>Starts a new copy of the app and closes this one, so a language or folder change applies to every page.</summary>
-    private void Restart_Click(object sender, RoutedEventArgs e)
-    {
-        var path = Environment.ProcessPath;
-        App.Services.Logger.Info("app.restart_requested", "Restart requested by the settings", new Dictionary<string, object?>
-        {
-            ["can_restart"] = path is not null,
-        });
-        if (path is null)
-        {
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        Application.Current.Exit();
     }
 }

@@ -114,15 +114,6 @@ public sealed partial class ApplyComboPage : Page
     /// <summary>The quick positions of the working copy (1 to <see cref="QuickSlotKeys.ComboPositionCount"/>), in position order.</summary>
     public ObservableCollection<ApplyBoardCell> QuickCells { get; } = [];
 
-    /// <summary>Maps the view model's severity to the InfoBar's enum (the view models do not reference WinUI).</summary>
-    public InfoBarSeverity ToInfoBarSeverity(StatusSeverity severity) => severity switch
-    {
-        StatusSeverity.Success => InfoBarSeverity.Success,
-        StatusSeverity.Warning => InfoBarSeverity.Warning,
-        StatusSeverity.Error => InfoBarSeverity.Error,
-        _ => InfoBarSeverity.Informational,
-    };
-
     /// <summary>The card of a step: accent outline when it is selected.</summary>
     public static Style CardStyle(bool selected) =>
         (Style)App.Current.Resources[selected ? "StepCardSelectedStyle" : "StepCardStyle"];

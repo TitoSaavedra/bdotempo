@@ -12,7 +12,7 @@ namespace BdoComboSetup.Services;
 /// reads the game account), "--demo-review" (the same, and opens the review of the combo at startup) and
 /// "--demo-write-hint" (the same, and asks to write, so the reminder before a write is shown), "--demo-update" (the same, and
 /// the update feed answers "a newer version exists", so the update banner and the Settings controls can be shown; the check
-/// runs at startup in this mode only).
+/// runs at startup in this mode only), "--demo-dialog" (the same, and opens one sample centered dialog at startup).
 /// Options given on the command line apply to this run only; they are not saved in the settings.
 /// </summary>
 public sealed record StartupOptions(
@@ -31,7 +31,8 @@ public sealed record StartupOptions(
     bool DemoUpdate = false,
     bool NoCapture = false,
     bool Tour = false,
-    bool DemoMessages = false)
+    bool DemoMessages = false,
+    bool DemoDialog = false)
 {
     public const string ApplyPage = "apply";
     public const string PreviewPage = "preview";
@@ -52,6 +53,7 @@ public sealed record StartupOptions(
         var demoWriteHint = false;
         var demoUpdate = false;
         var demoMessages = false;
+        var demoDialog = false;
         double? zoom = null;
         var demoCharacters = 0;
         var demoCharacterPicker = false;
@@ -127,6 +129,10 @@ public sealed record StartupOptions(
                     demoData = true;
                     demoMessages = true;
                     break;
+                case "--demo-dialog":
+                    demoData = true;
+                    demoDialog = true;
+                    break;
             }
         }
 
@@ -146,7 +152,8 @@ public sealed record StartupOptions(
             demoUpdate,
             noCapture,
             tour,
-            demoMessages);
+            demoMessages,
+            demoDialog);
     }
 
     private static string ParsePage(string text) => text.ToLowerInvariant() switch

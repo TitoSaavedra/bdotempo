@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using BdoComboSetup.Core.GameData;
 using BdoComboSetup.Core.Localization;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.Operations;
 using BdoComboSetup.Core.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -17,7 +18,8 @@ public sealed record LanguageChoice(string Code, string Name);
 /// <summary>
 /// The "Settings" page: the account, the Black Desert data folder (validated before it is saved) and the language.
 /// Every change is saved at once. Some changes only take effect after a restart (the language, the data folder and the
-/// account used by the Preview page); <see cref="RestartRequired"/> says so.
+/// account used by the Preview page); a warning notification with a restart action says so until the restart is done or
+/// the change is undone.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -29,26 +31,42 @@ public sealed partial class SettingsViewModel : ObservableObject
     private string _runningDataRoot;
     private string? _runningAccount;
     private readonly System.Globalization.CultureInfo _systemCulture = System.Globalization.CultureInfo.CurrentUICulture;
+    private readonly INotificationService _notifications;
+    private readonly Action _restartApplication;
+
+    /// <summary>The notification of the last status line of this page. A new status replaces it.</summary>
+    private Guid? _statusNoticeId;
+
+    /// <summary>The restart warning, shown while a changed setting needs a restart.</summary>
+    private Guid? _restartNoticeId;
 
     /// <param name="runningLanguage">The language the app started with (AppLanguages code).</param>
+    /// <param name="notifications">Where the status and the restart warning are published.</param>
+    /// <param name="restartApplication">Restarts the app; the restart warning's action runs it.</param>
     public SettingsViewModel(
         AppSettingsStore settings,
         GameDataLocator locator,
         ILocalizer localizer,
         AppLogger logger,
-        string runningLanguage)
+        string runningLanguage,
+        INotificationService notifications,
+        Action restartApplication)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(locator);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentException.ThrowIfNullOrWhiteSpace(runningLanguage);
+        ArgumentNullException.ThrowIfNull(notifications);
+        ArgumentNullException.ThrowIfNull(restartApplication);
 
         _settings = settings;
         _locator = locator;
         _localizer = localizer;
         _logger = logger;
         _runningLanguage = runningLanguage;
+        _notifications = notifications;
+        _restartApplication = restartApplication;
         _runningDataRoot = settings.Settings.GameDataRoot;
         _runningAccount = settings.Settings.GameAccount;
 
@@ -82,19 +100,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _dataRootText = string.Empty;
 
-    [ObservableProperty]
-    private string _statusMessage = string.Empty;
-
-    [ObservableProperty]
-    private StatusSeverity _statusSeverity = StatusSeverity.Information;
-
-    [ObservableProperty]
-    private bool _isStatusOpen;
-
-    /// <summary>True when a changed setting only applies after the app restarts.</summary>
-    [ObservableProperty]
-    private bool _restartRequired;
-
     /// <summary>True when the reminder before writing to a character is shown (off after "Don't show again").</summary>
     [ObservableProperty]
     private bool _showWriteHint;
@@ -127,8 +132,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// </summary>
     public void Refresh() => Reload(announceValidFolder: false);
 
-    /// <summary>Closes the status line. The page calls it when it is left, so a message from an earlier visit does not come back.</summary>
-    public void DismissStatus() => IsStatusOpen = false;
+    /// <summary>Closes the status notification. The page calls it when it is left, so a message from an earlier visit does not come back.</summary>
+    public void DismissStatus()
+    {
+        if (_statusNoticeId is { } id)
+        {
+            _notifications.Close(id, NotificationCloseReason.ClosedByApp);
+            _statusNoticeId = null;
+        }
+    }
 
     private void Reload(bool announceValidFolder)
     {
@@ -253,7 +265,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Shows that the folder picker of the view failed (the reason is logged by the view).</summary>
-    public void ReportPickerFailed() => ShowStatus(StatusSeverity.Error, "Settings.PickerFailed");
+    public void ReportPickerFailed() => ShowStatus(NotificationKind.Error, "Settings.PickerFailed");
 
     /// <summary>Saves the account to use. Null clears the choice (auto-detection).</summary>
     public void ChooseAccount(string? account)
@@ -289,14 +301,33 @@ public sealed partial class SettingsViewModel : ObservableObject
         UpdateRestartRequired();
     }
 
-    /// <summary>Recomputes whether a restart is needed: language, data folder or account differ from the running values.</summary>
+    /// <summary>
+    /// Recomputes whether a restart is needed: language, data folder or account differ from the running values. While it is,
+    /// the restart warning is shown (a repeated call does not add it twice); when it is not, the warning closes.
+    /// </summary>
     public void UpdateRestartRequired()
     {
         var current = _settings.Settings;
         var language = AppLanguages.Resolve(current.Language, _systemCulture);
-        RestartRequired = language != _runningLanguage
+        var restartRequired = language != _runningLanguage
             || current.GameDataRoot != _runningDataRoot
             || current.GameAccount != _runningAccount;
+        if (restartRequired)
+        {
+            _restartNoticeId = _notifications.Show(
+                NotificationKind.Warning,
+                _localizer.Get("Settings.RestartBar.Title"),
+                _localizer.Get("Settings.RestartBar.Message"),
+                _localizer.Get("Settings.RestartButton.Content"),
+                _restartApplication);
+            return;
+        }
+
+        if (_restartNoticeId is { } id)
+        {
+            _notifications.Close(id, NotificationCloseReason.ClosedByApp);
+            _restartNoticeId = null;
+        }
     }
 
     /// <summary>
@@ -319,29 +350,30 @@ public sealed partial class SettingsViewModel : ObservableObject
         switch (state)
         {
             case DataRootState.Missing:
-                ShowStatus(StatusSeverity.Warning, "Settings.FolderMissing");
+                ShowStatus(NotificationKind.Warning, "Settings.FolderMissing");
                 break;
             case DataRootState.NoUserCache:
-                ShowStatus(StatusSeverity.Warning, "Settings.FolderNoUserCache");
+                ShowStatus(NotificationKind.Warning, "Settings.FolderNoUserCache");
                 break;
             default:
                 if (Accounts.Count == 0)
                 {
-                    ShowStatus(StatusSeverity.Warning, "Settings.NoAccounts", Accounts.Count);
+                    ShowStatus(NotificationKind.Warning, "Settings.NoAccounts", Accounts.Count);
                 }
                 else if (announceValidFolder)
                 {
-                    ShowStatus(StatusSeverity.Success, "Settings.FolderOk", Accounts.Count);
+                    ShowStatus(NotificationKind.Success, "Settings.FolderOk", Accounts.Count);
                 }
 
                 break;
         }
     }
 
-    private void ShowStatus(StatusSeverity severity, string key, params object[] args)
+    /// <summary>Shows the status as a notification. A new status replaces the one shown before.</summary>
+    private void ShowStatus(NotificationKind severity, string key, params object[] args)
     {
-        StatusMessage = args.Length == 0 ? _localizer.Get(key) : _localizer.Format(key, args);
-        StatusSeverity = severity;
-        IsStatusOpen = true;
+        var text = args.Length == 0 ? _localizer.Get(key) : _localizer.Format(key, args);
+        DismissStatus();
+        _statusNoticeId = _notifications.Show(severity, text);
     }
 }

@@ -242,3 +242,18 @@ v0.1.1 are published with the installer, the portable zip and `SHA256SUMS.txt`; 
   native ContentDialogs (including the release notes popup of the "Notas" button, which is still a native ContentDialog and must use the
   card design too); the character picker should list the characters as rows. Then release 0.1.2 and test the update on the installed 0.1.1.
 - The user said the buttons' text looked shifted inside the card: re-check alignment of the action row with the title after the dialog work.
+
+## How to show a dialog
+
+The centered dialog (the same card as the notifications, over a dimmed window) is `IDialogService` in the Core. Requests are
+answered one at a time (a queue). The DialogHost of `MainWindow` draws it; no ContentDialog is needed. Demo: `--demo-dialog`.
+
+```csharp
+var l = App.Services.Localizer;
+var rows = new StackPanel { Spacing = 8 };   // optional body (UI content), scrolls when long
+var answer = await App.Services.Dialogs.ShowAsync(new DialogRequest(NotificationKind.Warning, l.Get("Some.Title"), Message: l.Get("Some.Message"),
+    Content: rows, PrimaryText: l.Get("Some.Primary"), CancelText: l.Get("Some.Cancel")));
+if (answer == DialogResult.Primary) { /* act; Escape and failures give Cancel */ }
+```
+
+Rules: texts come from the `.resw` (es and en-US); `DefaultButton` (default Primary) is focused and takes Enter; Esc cancels; Tab stays in the card; the page under the scrim does not react.

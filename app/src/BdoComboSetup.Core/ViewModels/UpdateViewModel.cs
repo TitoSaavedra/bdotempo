@@ -1,6 +1,7 @@
 using System.Globalization;
 using BdoComboSetup.Core.Localization;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using BdoComboSetup.Core.Updates;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -96,7 +97,7 @@ public sealed partial class UpdateViewModel : ObservableObject
     private string _statusMessage;
 
     [ObservableProperty]
-    private StatusSeverity _statusSeverity = StatusSeverity.Information;
+    private NotificationKind _statusSeverity = NotificationKind.Information;
 
     /// <summary>True while the banner of the main window is shown (a release was found and was not dismissed).</summary>
     [ObservableProperty]
@@ -206,19 +207,19 @@ public sealed partial class UpdateViewModel : ObservableObject
         _downloadCancellation = new CancellationTokenSource();
         DownloadPercent = 0;
         IsDownloading = true;
-        SetStatus(StatusSeverity.Information, "Update.Status.Downloading", release.Version.ToString());
+        SetStatus(NotificationKind.Information, "Update.Status.Downloading", release.Version.ToString());
         var progress = new Progress<double>(fraction => DownloadPercent = Math.Clamp(fraction * 100, 0, 100));
         try
         {
             var package = await _updates.DownloadAsync(release, progress, _downloadCancellation.Token).ConfigureAwait(true);
             IsDownloading = false;
             _updates.LaunchInstaller(package);
-            ShowBannerNote(StatusSeverity.Information, "Update.Status.Installing", release.Version.ToString());
+            ShowBannerNote(NotificationKind.Information, "Update.Status.Installing", release.Version.ToString());
             _exitApplication();
         }
         catch (OperationCanceledException)
         {
-            SetStatus(StatusSeverity.Information, "Update.Status.DownloadCancelled");
+            SetStatus(NotificationKind.Information, "Update.Status.DownloadCancelled");
         }
         catch (UpdateException ex)
         {
@@ -226,12 +227,12 @@ public sealed partial class UpdateViewModel : ObservableObject
             {
                 ["code"] = ex.Code.ToString(),
             });
-            ShowBannerNote(StatusSeverity.Error, ErrorKey(ex.Code));
+            ShowBannerNote(NotificationKind.Error, ErrorKey(ex.Code));
         }
         catch (Exception ex)
         {
             _logger.Error("update.install.unexpected", "The update failed unexpectedly", ex);
-            ShowBannerNote(StatusSeverity.Error, "Update.Error.Download");
+            ShowBannerNote(NotificationKind.Error, "Update.Error.Download");
         }
         finally
         {
@@ -279,7 +280,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         IsChecking = true;
         if (trigger == UpdateTrigger.Manual)
         {
-            SetStatus(StatusSeverity.Information, "Update.Status.Checking");
+            SetStatus(NotificationKind.Information, "Update.Status.Checking");
         }
 
         try
@@ -290,7 +291,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.Error("update.check.unexpected", "Update check crashed; the UI shows the check as failed", ex);
-            SetStatus(StatusSeverity.Warning, "Update.Status.Failed");
+            SetStatus(NotificationKind.Warning, "Update.Status.Failed");
         }
         finally
         {
@@ -314,19 +315,19 @@ public sealed partial class UpdateViewModel : ObservableObject
             case UpdateCheckStatus.UpToDate:
                 Release = null;
                 IsBannerOpen = false;
-                SetStatus(StatusSeverity.Success, "Update.Status.UpToDate", _currentVersion.ToString());
+                SetStatus(NotificationKind.Success, "Update.Status.UpToDate", _currentVersion.ToString());
                 break;
 
             case UpdateCheckStatus.Available:
                 var release = result.Release!;
                 Release = release;
                 IsBannerOpen = _dismissedVersion != release.Version.ToString();
-                SetStatus(StatusSeverity.Information, "Update.Status.Available", release.Version.ToString());
+                SetStatus(NotificationKind.Information, "Update.Status.Available", release.Version.ToString());
                 break;
 
             case UpdateCheckStatus.Failed:
                 // Keeps a release that was already known: a failed re-check does not hide an update.
-                SetStatus(StatusSeverity.Warning, result.Error switch
+                SetStatus(NotificationKind.Warning, result.Error switch
                 {
                     UpdateErrorCode.RateLimited => "Update.Status.RateLimited",
                     UpdateErrorCode.Offline => "Update.Status.Offline",
@@ -347,12 +348,12 @@ public sealed partial class UpdateViewModel : ObservableObject
         try
         {
             _urls.Open(release.PageUrl);
-            SetStatus(StatusSeverity.Information, "Update.Status.PortableOpened", release.Version.ToString());
+            SetStatus(NotificationKind.Information, "Update.Status.PortableOpened", release.Version.ToString());
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             _logger.Error("update.open.failed", "The release page could not be opened", ex);
-            ShowBannerNote(StatusSeverity.Error, "Update.Error.OpenFailed");
+            ShowBannerNote(NotificationKind.Error, "Update.Error.OpenFailed");
         }
     }
 
@@ -365,7 +366,7 @@ public sealed partial class UpdateViewModel : ObservableObject
         _ => "Update.Error.Download",
     };
 
-    private void SetStatus(StatusSeverity severity, string key, params object[] args)
+    private void SetStatus(NotificationKind severity, string key, params object[] args)
     {
         StatusSeverity = severity;
         StatusMessage = args.Length == 0 ? _localizer.Get(key) : _localizer.Format(key, args);
@@ -375,10 +376,10 @@ public sealed partial class UpdateViewModel : ObservableObject
     /// Sets the status line and also the note of the banner, so an install outcome (installing or an error) stays visible
     /// under the title until the banner is dismissed.
     /// </summary>
-    private void ShowBannerNote(StatusSeverity severity, string key, params object[] args)
+    private void ShowBannerNote(NotificationKind severity, string key, params object[] args)
     {
         SetStatus(severity, key, args);
-        BannerNoteIsError = severity == StatusSeverity.Error;
+        BannerNoteIsError = severity == NotificationKind.Error;
         BannerNote = StatusMessage;
     }
 }

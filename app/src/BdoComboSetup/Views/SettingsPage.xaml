@@ -181,22 +181,10 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- The page has no heading: Settings is shown from the gear of the title bar. -->
         <StackPanel Padding="12,4,12,0" Spacing="8">
-
-            <!-- Changes that only take effect after a restart (language, data folder, Preview account). -->
-            <InfoBar
-                x:Uid="Settings/RestartBar"
-                IsOpen="{x:Bind ViewModel.RestartRequired, Mode=OneWay}"
-                Severity="Warning"
-                IsClosable="False">
-                <InfoBar.ActionButton>
-                    <Button x:Uid="Settings/RestartButton" Click="Restart_Click" />
-                </InfoBar.ActionButton>
-            </InfoBar>
 
             <!-- The two tabs: General (the settings) and Characters (the account's characters and the OCR scan). -->
             <SelectorBar Margin="-12,0,0,0" SelectionChanged="SettingsTabs_SelectionChanged">
@@ -864,11 +852,6 @@
                             TextWrapping="Wrap"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Visibility="{x:Bind Scan.HasPageHint, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                        <InfoBar
-                            IsOpen="{x:Bind Scan.IsMessageOpen, Mode=TwoWay}"
-                            Severity="{x:Bind ToInfoBarSeverity(Scan.Severity), Mode=OneWay}"
-                            Message="{x:Bind Scan.Message, Mode=OneWay}"
-                            IsClosable="True" />
                     </StackPanel>
                     <Grid
                         Grid.Row="1"
@@ -898,13 +881,5 @@
             </Border>
         </Grid>
 
-        <InfoBar
-            x:Name="StatusBar"
-            Grid.Row="2"
-            Margin="24,0,24,16"
-            IsOpen="{x:Bind ViewModel.IsStatusOpen, Mode=TwoWay}"
-            Severity="{x:Bind ToInfoBarSeverity(ViewModel.StatusSeverity), Mode=OneWay}"
-            Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-            IsClosable="True" />
     </Grid>
 </Page>

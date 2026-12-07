@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="BdoComboSetup.Views.Controls.DialogHost"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:BdoComboSetup.Views.Controls">
+
+    <!-- The modal layer over the whole window: a dim scrim (40 percent black) that takes every click, so the page under it does nothing,
+         and the centered card. The whole control is collapsed while no dialog is open; the code-behind shows and hides it. -->
+    <Grid x:Name="Root">
+        <Border x:Name="Scrim" Background="#66000000" IsHitTestVisible="True" />
+
+        <controls:MessageCard
+            x:Name="Card"
+            Width="420"
+            Margin="24"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsClosable="False" />
+    </Grid>
+</UserControl>

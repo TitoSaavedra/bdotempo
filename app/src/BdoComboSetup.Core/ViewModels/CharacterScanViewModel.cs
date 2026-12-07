@@ -3,6 +3,7 @@ using BdoComboSetup.Core.Characters;
 using BdoComboSetup.Core.Combo;
 using BdoComboSetup.Core.Localization;
 using BdoComboSetup.Core.Logging;
+using BdoComboSetup.Core.Notifications;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BdoComboSetup.Core.ViewModels;
@@ -154,7 +155,11 @@ public sealed partial class CharacterScanViewModel : ObservableObject
     private readonly ICharacterSource _characters;
     private readonly ILocalizer _localizer;
     private readonly AppLogger _logger;
+    private readonly INotificationService _notifications;
     private readonly CharacterRowAccumulator _accumulator = new();
+
+    /// <summary>The notification that shows the scan's last message. A new message replaces it.</summary>
+    private Guid? _noticeId;
     private IReadOnlyList<CharacterEntry> _entries = [];
     private string? _account;
 
@@ -162,16 +167,19 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         ICharacterSource characters,
         IReadOnlyList<ClassChoice> classes,
         ILocalizer localizer,
-        AppLogger logger)
+        AppLogger logger,
+        INotificationService notifications)
     {
         ArgumentNullException.ThrowIfNull(characters);
         ArgumentNullException.ThrowIfNull(classes);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(notifications);
 
         _characters = characters;
         _localizer = localizer;
         _logger = logger;
+        _notifications = notifications;
 
         var noClass = new ClassChoice(
             NoClassType,
@@ -204,15 +212,6 @@ public sealed partial class CharacterScanViewModel : ObservableObject
 
     partial void OnPageHintChanged(string value) => OnPropertyChanged(nameof(HasPageHint));
 
-    [ObservableProperty]
-    private string _message = string.Empty;
-
-    [ObservableProperty]
-    private StatusSeverity _severity = StatusSeverity.Information;
-
-    [ObservableProperty]
-    private bool _isMessageOpen;
-
     /// <summary>True when the review table is shown (the scan ended with the right number of rows).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStart), nameof(CanCancel))]
@@ -239,7 +238,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         _account = _characters.ActiveAccount();
         if (_account is null)
         {
-            ShowMessage(StatusSeverity.Error, _localizer.Get("Characters.ScanNoAccount"));
+            ShowMessage(NotificationKind.Error, _localizer.Get("Characters.ScanNoAccount"));
             return false;
         }
 
@@ -250,13 +249,13 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.Error("character_scan.roster_failed", "The characters could not be read for the scan", ex);
-            ShowMessage(StatusSeverity.Error, _localizer.Get("Characters.ScanLoadFailed"));
+            ShowMessage(NotificationKind.Error, _localizer.Get("Characters.ScanLoadFailed"));
             return false;
         }
 
         if (_entries.Count == 0)
         {
-            ShowMessage(StatusSeverity.Warning, _localizer.Get("Characters.ScanNoCharacters"));
+            ShowMessage(NotificationKind.Warning, _localizer.Get("Characters.ScanNoCharacters"));
             return false;
         }
 
@@ -264,7 +263,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         Rows.Clear();
         HasReview = false;
         CanSave = false;
-        IsMessageOpen = false;
+        CloseMessage();
         PageHint = string.Empty;
         UpdateCount();
 
@@ -282,7 +281,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         Rows.Clear();
         HasReview = false;
         CanSave = false;
-        IsMessageOpen = false;
+        CloseMessage();
         PageHint = string.Empty;
         IsScanning = true;
         UpdateCount();
@@ -338,7 +337,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
             HasReview = false;
             CanSave = false;
             ShowMessage(
-                StatusSeverity.Warning,
+                NotificationKind.Warning,
                 _localizer.Format("Characters.ScanCountMismatch", _entries.Count - read.Count, _entries.Count));
             _logger.Warn("character_scan.count_mismatch", "The scan did not read the same number of characters as the account file", new Dictionary<string, object?>
             {
@@ -372,7 +371,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
             Rows.Clear();
             HasReview = false;
             CanSave = false;
-            ShowMessage(StatusSeverity.Warning, _localizer.Format("Characters.ScanMemoMismatch", agreed, labelled));
+            ShowMessage(NotificationKind.Warning, _localizer.Format("Characters.ScanMemoMismatch", agreed, labelled));
             _logger.Warn("character_scan.memo_mismatch", "The memos on screen do not match the game file by position", new Dictionary<string, object?>
             {
                 ["agreed"] = agreed,
@@ -389,7 +388,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
 
         HasReview = Rows.Count > 0;
         CanSave = HasReview;
-        ShowMessage(StatusSeverity.Success, _localizer.Format("Characters.ScanReady", Rows.Count));
+        ShowMessage(NotificationKind.Success, _localizer.Format("Characters.ScanReady", Rows.Count));
         _logger.Info("character_scan.finished", "Character scan finished", new Dictionary<string, object?>
         {
             ["rows"] = Rows.Count,
@@ -425,7 +424,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
             CountText = string.Empty;
         }
 
-        ShowMessage(StatusSeverity.Error, _localizer.Get(messageKey));
+        ShowMessage(NotificationKind.Error, _localizer.Get(messageKey));
     }
 
     /// <summary>Drops everything read: the user cancelled the scan.</summary>
@@ -435,7 +434,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
         Rows.Clear();
         HasReview = false;
         CanSave = false;
-        IsMessageOpen = false;
+        CloseMessage();
         PageHint = string.Empty;
         IsScanning = false;
     }
@@ -467,7 +466,7 @@ public sealed partial class CharacterScanViewModel : ObservableObject
 
         HasReview = false;
         CanSave = false;
-        ShowMessage(StatusSeverity.Success, _localizer.Format("Characters.ScanSaved", saved));
+        ShowMessage(NotificationKind.Success, _localizer.Format("Characters.ScanSaved", saved));
         _logger.Info("character_scan.saved", "Names read by the scan saved", new Dictionary<string, object?>
         {
             ["characters"] = saved,
@@ -495,10 +494,23 @@ public sealed partial class CharacterScanViewModel : ObservableObject
             ? _localizer.Format("Characters.ScanCount", Math.Min(_accumulator.Count, _entries.Count), _entries.Count)
             : _localizer.Format("Characters.ScanCountOnly", _accumulator.Count);
 
-    private void ShowMessage(StatusSeverity severity, string text)
+    /// <summary>
+    /// Shows the scan's message as a notification. A new message replaces the one shown before; a message that stays
+    /// (a warning or an error) is closed by the next scan action.
+    /// </summary>
+    private void ShowMessage(NotificationKind severity, string text)
     {
-        Message = text;
-        Severity = severity;
-        IsMessageOpen = true;
+        CloseMessage();
+        _noticeId = _notifications.Show(severity, text);
+    }
+
+    /// <summary>Closes the scan's message, if one is shown.</summary>
+    private void CloseMessage()
+    {
+        if (_noticeId is { } id)
+        {
+            _notifications.Close(id, NotificationCloseReason.ClosedByApp);
+            _noticeId = null;
+        }
     }
 }
